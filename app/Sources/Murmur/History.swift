@@ -66,6 +66,7 @@ final class HistoryStore: ObservableObject {
     }
 
     func addDemo(_ e: HistoryEntry) { entries.insert(e, at: 0) }
+    func setDemoEntries(_ e: [HistoryEntry]) { entries = e }
 
     func delete(_ id: UUID) {
         entries.removeAll { $0.id == id }

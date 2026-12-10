@@ -9,6 +9,7 @@ import SwiftUI
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let c = Controller.shared
         c.applyDemo()
+        c.prefs.hotkey = .commandShift
 
         png(IconView(), size: CGSize(width: 1024, height: 1024), scale: 1, to: out.appendingPathComponent("icon-1024.png"))
         for px in [16, 32, 64, 128, 256, 512] {
@@ -26,6 +27,12 @@ import SwiftUI
         snapshot(env(AnyView(FakeWindow(title: "Murmur Settings", width: 680) { SettingsShot(tab: 2) { TextTab() } })), to: out.appendingPathComponent("settings-text.png"))
         snapshot(env(AnyView(FakeWindow(title: "Murmur History", width: 1040) { HistoryShot() })), to: out.appendingPathComponent("history.png"))
         snapshot(env(AnyView(FakeWindow(title: "Welcome to Murmur", width: 560) { OnboardingView() })), to: out.appendingPathComponent("onboarding.png"))
+        c.prefs.hotkey = .commandShift
+        let all = c.history.entries
+        c.history.setDemoEntries(Array(all.suffix(2)))
+        HomeNav.shared.page = .home
+        snapshot(env(AnyView(HomeView().frame(width: 1180, height: 800))), to: out.appendingPathComponent("home-start.png"), light: true)
+        c.history.setDemoEntries(all)
         for (page, name) in [(HomePage.home, "home"), (.history, "home-history"), (.dictionary, "home-dictionary"), (.snippets, "home-snippets"), (.style, "home-style"), (.models, "home-models"), (.settings, "home-settings")] {
             HomeNav.shared.page = page
             snapshot(env(AnyView(HomeView().frame(width: 1180, height: 800))), to: out.appendingPathComponent("\(name).png"), light: true)

@@ -62,7 +62,7 @@ struct MenuView: View {
             }
             .buttonStyle(.borderedProminent)
             HStack {
-                Button("History & Compare") { Windows.show(.history) }
+                Button("History") { Windows.show(.history) }
                 Button("Settings") { Windows.show(.settings) }
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
@@ -105,7 +105,7 @@ struct MenuView: View {
                 }
                 Spacer()
                 if let s = history.stats(engine: e.id) {
-                    Text("p50 \(Int(s.p50)) ms").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(Int(s.p50)) ms").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 switch st {
                 case .notInstalled:

@@ -26,6 +26,7 @@ It runs on four open speech models, entirely on your Mac.
 - [Why Murmur](#why-murmur)
 - [Install](#install)
 - [Using it](#using-it)
+- [Writing your way](#writing-your-way)
 - [The models](#the-models)
 - [How it gets to ~50 ms](#how-it-gets-to-50-ms)
 - [A tour of the app](#a-tour-of-the-app)
@@ -79,21 +80,36 @@ It's been developed and measured on an M5 with 16 GB.
 
 | Gesture | What happens |
 |---|---|
-| **Hold** Right Option, talk, **release** | Text is inserted at the cursor in whatever app you're in |
+| **Hold** your shortcut, talk, **release** | Text is typed at the cursor in whatever app you're in |
 | **Tap** and say one word | It works the same: there's no minimum length |
-| **Double-tap** (a silent tap, then press again) | Hands-free: keep talking with your hands off the keyboard; press once to finish |
-| **Esc** while recording | Cancel; nothing is inserted |
-| Hold the key and press another key | Treated as a shortcut (⌥E, ⌥←…) and the recording is dropped |
+| **Double-tap** (a silent tap, then press again) | Hands-free: talk with your hands off the keyboard; press once to finish |
+| **Esc** while recording | Cancel; nothing is typed |
+| Hold the shortcut and press another key | Treated as a normal shortcut (⌘⇧4, ⌥E…), and the dictation is dropped |
 | Say **"new line"** / **"new paragraph"** | A line break, or a blank line |
+| Say a **snippet** phrase on its own | The saved text is typed instead (see [Writing your way](#writing-your-way)) |
 
-The hotkey can be Right Option, Right Command, Right Control, Fn/Globe or Control+Option.
-Text goes in as a paste (your clipboard is put back afterwards) or as typed keystrokes for fields that block paste.
+**Any shortcut you like.** In Settings, click the shortcut field and press whatever you want to hold:
+- **Modifiers on their own**, such as ⌘⇧ or ⌃⌥. A single modifier is tied to one side, so "right ⌥" leaves the left Option key free.
+- **Modifiers plus a key**, such as ⌥Space or ⌃`. The key is swallowed, so it never types.
+- **A special key on its own**, such as F5 or F13.
 
-**Fit to cursor.** When you press, Murmur reads up to three characters before the cursor and one after,
-through Accessibility. It then adds a space if you're right after a word and capitalizes after a full stop or in an empty field.
-It lower-cases a sentence-start capital when you're mid-sentence, unless the word is "I" or a name you've listed.
-It also drops the trailing period when you're dictating into the middle of a line. This works in Electron and
-Chromium apps too: Murmur switches on their accessibility tree for you.
+There are presets for the common choices, and your current shortcut is paused while you record a new one. The default is right ⌥.
+
+**Fit to cursor.** When you press, Murmur reads a few characters on either side of the cursor through Accessibility.
+It then adds a space when you're right after a word and capitalizes after a full stop or in an empty field.
+It lower-cases a sentence-start capital when you're mid-sentence, unless the word is "I" or one of your Dictionary words.
+It also drops the closing period when you're dictating into the middle of a line.
+This works in Electron and Chromium apps too: Murmur switches their accessibility tree on for you.
+
+## Writing your way
+
+| | |
+|---|---|
+| **Dictionary** | Names and terms that should always come out right. They're never lower-cased, and Whisper gets them as a hint. Murmur suggests names it has heard you say more than once |
+| **Replacements** | When a model hears "git hub", write "GitHub". Whole words, any case, and tolerant of spaces and hyphens |
+| **Snippets** | Say "meeting link" (or "insert meeting link") on its own and the saved block is typed: a signature, an address, a URL |
+| **Styles** | **Standard** cleans up and fits the cursor. **Casual** starts lower-case with no final period. **Formal** always starts with a capital and ends with punctuation. **Raw** types exactly what the model wrote, for terminals and code. Pick a default, then override it per app: Slack casual, Mail formal, Terminal raw |
+| **Cleanup** | "um" and "uh" are removed, or keep everything verbatim |
 
 ## The models
 
@@ -123,7 +139,7 @@ Whisper is the slowest here because it always processes a fixed 30-second window
 - **Cohere Transcribe 2** is the most accurate Cohere model, if you have the memory to spare. On a 16 GB Mac with a lot open, it can slow down.
 - **Whisper** covers 99 languages, and it's the only model that takes your vocabulary list as a prompt.
 
-The surest way to choose is to dictate for a day, then open **History & Compare** and run your own clips through all four.
+The surest way to choose: dictate for a day, then open a recording in **History** and click **Benchmark other models**.
 
 ## How it gets to ~50 ms
 
@@ -162,60 +178,39 @@ Every millisecond is accounted for:
 
 ## A tour of the app
 
+Murmur lives in the menu bar. **Open Murmur** brings up its main window, which follows the light theme with a purple accent.
+While that window is open Murmur has a Dock icon; close it and Murmur goes back to the menu bar only.
+
+<p align="center"><img src="docs/home.png" alt="Home: words dictated, speaking speed, time saved, last 30 days, recent dictations" width="100%"></p>
+
+**Home.** It shows how much you've dictated, how fast you speak compared with your typing, and how much time that saved.
+Below that are the last 30 days (hover a bar for the day's count) and your recent dictations with the app each went into.
+Hover a dictation to copy it or delete it with ✕.
+
 <table>
 <tr>
-<td width="44%" valign="top">
-
-**Menu bar.** Switch models with one click, see each model's typical latency from your own dictations, and
-install models. The last result and its latency are always one glance away.
-
-</td>
-<td><img src="docs/menu.png" alt="Menu bar panel"></td>
+<td width="50%" valign="top"><img src="docs/home-start.png" alt="Getting started"><br>
+<b>Getting started.</b> Until you've dictated a few times, Home shows a practice box, a checklist that ticks itself off (permissions, a model, your first sentence, your words, a style, your shortcut) and things to try.</td>
+<td width="50%" valign="top"><img src="docs/home-models.png" alt="Models"><br>
+<b>Models.</b> One card per model, saying what it's best at, how fast it usually is for <i>you</i>, and how much memory it uses. Install, load and switch here.</td>
 </tr>
 <tr>
-<td valign="top">
-
-**History & Compare.** Every dictation is saved with its audio and timings, plus the app it went into.
-Replay any of them, or press **Compare all models** to run the same audio through every engine side by side.
-Models that aren't loaded start for the comparison and stop afterwards, one at a time, so 16 GB is enough.
-
-</td>
-<td><img src="docs/history.png" alt="History and compare window"></td>
+<td valign="top"><img src="docs/home-history.png" alt="History"><br>
+<b>History.</b> Everything you've said, grouped by day and searchable. Play the recording back (and stop it), copy it, delete it with ✕, or clear everything. <b>Benchmark other models</b> runs the same recording through each model, one at a time and after a warm-up, so the timings are fair.</td>
+<td valign="top"><img src="docs/home-dictionary.png" alt="Dictionary"><br>
+<b>Dictionary.</b> Your words as chips, suggestions taken from what you've said, and replacements.</td>
 </tr>
 <tr>
-<td valign="top">
-
-**Settings › General.** Hotkey, hands-free double-tap, model and language, verbatim or clean transcripts,
-paste or type, clipboard restore, sounds, live preview, launch at login.
-
-</td>
-<td><img src="docs/settings.png" alt="General settings"></td>
+<td valign="top"><img src="docs/home-style.png" alt="Style"><br>
+<b>Style.</b> Click a card to set the default, then give individual apps their own style.</td>
+<td valign="top"><img src="docs/home-snippets.png" alt="Snippets"><br>
+<b>Snippets.</b> A trigger phrase and the text it types.</td>
 </tr>
 <tr>
-<td valign="top">
-
-**Settings › Text.** Fit-to-cursor, filler removal, spoken commands, a vocabulary hint, and whole-word replacements
-for the names models always get wrong.
-
-</td>
-<td><img src="docs/settings-text.png" alt="Text settings"></td>
-</tr>
-<tr>
-<td valign="top">
-
-**Settings › Engines.** Install, start and stop each model and see its memory use. Open its log or its folder,
-and see its typical and worst-case latency from your own dictations.
-
-</td>
-<td><img src="docs/settings-engines.png" alt="Engines settings"></td>
-</tr>
-<tr>
-<td valign="top">
-
-**First run.** Three steps with live checkmarks: microphone, accessibility, model.
-
-</td>
-<td><img src="docs/onboarding.png" alt="Welcome window"></td>
+<td valign="top"><img src="docs/home-settings.png" alt="Settings"><br>
+<b>Settings.</b> General, Microphone and Writing, including the shortcut recorder.</td>
+<td valign="top"><img src="docs/menu.png" alt="Menu bar panel" width="70%"><br>
+<b>Menu bar.</b> Switch models, see the last result and how long it took, and open the main window.</td>
 </tr>
 </table>
 
@@ -223,23 +218,22 @@ and see its typical and worst-case latency from your own dictations.
 
 | Setting | Default | Notes |
 |---|---|---|
-| Hotkey | Right Option | Right ⌘ / Right ⌃ / Fn / ⌃⌥. For Fn, set *Keyboard › Press 🌐 key to* **Do Nothing** |
-| Double-tap to lock | on | A silent tap, then press again, within 0.45 s |
-| Model | Cohere Transcribe 2 Nano | Switching loads the new model before freeing the old one |
+| Hold to talk | right ⌥ | Any shortcut: modifiers alone, modifiers + key, or a lone F-key. Presets include ⌘⇧ |
+| Double-tap for hands-free | on | A silent tap, then press again within 0.45 s |
+| Model / Language | Cohere Transcribe 2 Nano / English | Or `Detect automatically` |
+| How text goes in | Paste | Or *Type keystrokes* for fields that block paste (newlines become ⇧↩) |
+| Put my clipboard back | on | Your clipboard is restored after the paste |
+| Show words as I talk | on | Text from finished chunks appears above the pill |
+| Microphone | System default | Follows the system default when it changes. Pick the built-in mic if you use AirPods for audio |
+| Keep the microphone ready | on | Zero wake-up delay. macOS shows the orange mic dot |
+| Audio before press / after release | 300 ms / 60 ms | So the first and last words are never cut off |
+| Transcribe while I'm still talking | on | Pause-chunking |
+| Keep recordings in History | on | Needed for replay and benchmarks. Stays on your Mac |
+| Fit to cursor / remove fillers / spoken line breaks | on | |
+| Default style | Standard | Per-app overrides on the Style page |
+| My typing speed | 40 wpm | Used for "saved vs typing" |
 | Keep every model loaded | off | Instant switching; needs about 11 GB for all four |
-| Language | en | Or `auto`, or any of the model's languages |
-| Verbatim | off | Keep "um", false starts and repetitions |
-| Insert method | Paste | Or *Type keystrokes* for fields that block paste (newlines become ⇧↩) |
-| Restore clipboard | on | Your clipboard is put back after the paste |
-| Keep the mic warm | on | Zero wake-up delay. macOS shows the orange mic dot |
-| Input device | System default | Pick the built-in mic if you use AirPods for audio (see below) |
-| Pre-roll | 300 ms | Audio kept from before you pressed |
-| Tail | 60 ms | Audio kept after you release |
-| Transcribe at pauses | on | Pause-chunking |
-| Fit to cursor / fillers / spoken commands | on | |
-| Vocabulary hint | empty | Comma-separated; used by Whisper as its prompt |
-| Replacements | examples | Whole-word, case-insensitive, tolerant of spaces and hyphens |
-| Save audio in history | on | Needed for replay and Compare. Stays on your Mac |
+| Open at login / show the window at start | off / on | |
 
 ## Benchmark it yourself
 
@@ -249,14 +243,14 @@ python3 bench/bench.py
 python3 bench/bench.py parakeet cohere-nano            # just some
 python3 bench/bench.py ~/some.wav history/audio/*.f32  # your own recordings
 
-# Text-pipeline unit checks + a real-time replay of 50 s of speech through the recorder,
-# release → text with pause-chunking on and off, for every installed model
+# 16 text checks (cleanup, replacements, snippets, styles) + a real-time replay of 50 s of speech
+# through the recorder, release → text with pause-chunking on and off, for every installed model
 app/build/Murmur.app/Contents/MacOS/Murmur --selftest [engine…]
 ```
 
 ## Bring your own model
 
-An engine is a folder in `engines/` with five files. Murmur finds it once it's listed in `allEngines` in `Engines.swift`.
+An engine is a folder in `engines/` with five files. Murmur finds it once it's listed in `allEngines` in `Engines.swift`, and it shows up on the Models page.
 
 | File | Purpose |
 |---|---|
@@ -317,7 +311,7 @@ and refuses to package if the local username appears anywhere in the binary or b
 ```
 murmur/
 ├── app/                 SwiftUI menu-bar app (Swift Package)
-│   └── Sources/Murmur/  Audio · Recorder · Hotkey · Insert · TextPipeline · Engines · Overlay · History · views
+│   └── Sources/Murmur/  Audio · Recorder · Hotkey · Insert · TextPipeline · Engines · Overlay · History · HomeView (main window)
 ├── engines/             one folder per model + install.sh
 ├── bench/               bench.py
 ├── scripts/             bundle · release · render-docs · charts
@@ -328,25 +322,27 @@ murmur/
 
 - **Audio never leaves your Mac.** Engines listen on `127.0.0.1` only and run with `HF_HUB_OFFLINE=1`.
 - **The network is used for installs only:** `uv`, Python packages and model weights, from PyPI, GitHub and Hugging Face.
-- **History is local:** `history/history.json` plus raw audio in `history/audio/`. Turn off *Save audio*, or clear it from the History window.
-- **The log records events, not words.** `logs/murmur.log` holds key presses, permission changes and errors, never transcripts.
+- **History is local and yours to delete:** `history/history.json` plus raw audio in `history/audio/`.
+  Delete one item with ✕ or clear everything from History or Settings › Microphone. Or turn off *Keep recordings in History*.
+- **The log records events, not words.** `logs/murmur.log` holds key presses, audio-device changes, permission changes and errors, never what you said.
 - **Accessibility is used narrowly:** to read a few characters around the cursor, switch on Chromium and Electron accessibility trees,
-  and post ⌘V. Murmur doesn't read the rest of the screen.
+  watch for your shortcut, and post ⌘V. Murmur doesn't read the rest of the screen.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| Nothing happens when I hold the key | System Settings › Privacy & Security › **Accessibility**. Remove any old Murmur entry, then add and enable the current one. The hotkey activates within a second, with no restart |
+| Nothing happens when I hold the shortcut | System Settings › Privacy & Security › **Accessibility**. Remove any old Murmur entry, then add and enable the current one. The shortcut works within a second, with no restart |
 | "Microphone permission needed" | Privacy & Security › **Microphone** › enable Murmur |
 | macOS says the app is damaged or from an unidentified developer | `xattr -dr com.apple.quarantine /Applications/Murmur.app` (the builds are ad-hoc signed and not notarized) |
-| My AirPods sound bad while Murmur runs | A warm mic holds Bluetooth headsets in call mode. Choose the built-in mic in Settings › Audio, or turn off *Keep the mic warm* |
-| Another dictation app grabs the same key | Give one of them a different key |
+| The audio sounds sped up or garbled | Usually the mic switched (a headset connected) or changed sample rate. Murmur watches for both and rebuilds the audio path within about 2 seconds. Check *Microphone* in Settings |
+| Whisper types "Thank you" or "You" | It invents those on near-silence. Murmur drops them when the clip had almost no speech, so try again a little louder |
+| AirPods sound bad while Murmur runs | Keeping the mic ready holds Bluetooth headsets in call mode. Choose the built-in mic, or turn off *Keep the microphone ready* |
+| Another dictation app grabs the same shortcut | Record a different shortcut for one of them |
 | Fn opens the emoji picker | Keyboard settings › *Press 🌐 key to* › **Do Nothing** |
-| The first word is clipped | Raise *Pre-roll* in Settings › Audio |
-| The last word is clipped | Raise *Tail* in Settings › Audio |
-| A model won't start | Settings › Engines › log icon. Reinstall with `engines/install.sh <name>` |
-| The full Cohere model is slow | It needs about 5 GB; close memory-heavy apps, or use Nano |
+| The first or last word is clipped | Raise *Audio before press* or *after release* in Settings › Microphone |
+| A model won't start | Models page › Retry. Its log is in `logs/<model>.log`. Reinstall with `engines/install.sh <name>` |
+| The full Cohere model is slow | It needs about 5 GB of memory. Close memory-heavy apps, or use Nano |
 
 ## Roadmap
 
@@ -360,14 +356,17 @@ The end state is dictation that feels like a keyboard: something you stop notici
 
 **Accuracy**
 - [ ] Per-user vocabulary biasing for every model, not just Whisper (contextual biasing / shallow fusion)
+- [x] Dictionary suggestions from names you say often
 - [ ] Learning from corrections: when you fix a word right after dictating, offer it as a replacement
 - [ ] Ensemble mode: run two models in parallel and arbitrate differences with confidence scores
 
 **Writing**
-- [ ] Per-app styles: casual in Slack, formal in Mail, code-aware in editors
+- [x] Per-app styles: casual in Slack, formal in Mail, raw in terminals
+- [ ] Code-aware style: identifiers in camelCase or snake_case, symbols spoken by name
 - [ ] Optional on-device rewrite with a small local LLM ("make this friendlier"), off by default and never in the latency path
 - [ ] Voice commands: "delete that", "select last sentence", "send"
-- [ ] Snippets: say a trigger, insert a saved block
+- [x] Snippets: say a trigger, insert a saved block
+- [ ] Snippets with placeholders that fill in the date, the clipboard or the selected text
 
 **Platform**
 - [ ] Developer ID signing and notarization, Sparkle auto-updates, a Homebrew cask

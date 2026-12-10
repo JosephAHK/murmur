@@ -32,6 +32,17 @@ def serve(engine: str, model_name: str, port: int, load, transcribe):
     # One thread owns the model: MLX streams and Metal state are thread-local.
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="infer")
     holder = {}
+    # Outlive app restarts: keep running while anyone talks to us; exit after a quiet stretch.
+    idle_limit = float(os.environ.get("MURMUR_ENGINE_IDLE", "900"))
+    last_seen = [time.time()]
+
+    def _idle_watch():
+        while True:
+            time.sleep(15)
+            if time.time() - last_seen[0] > idle_limit:
+                print(f"[{engine}] idle for {idle_limit:.0f}s, exiting", flush=True)
+                os._exit(0)
+    threading.Thread(target=_idle_watch, daemon=True).start()
 
     def _load():
         try:
@@ -61,12 +72,14 @@ def serve(engine: str, model_name: str, port: int, load, transcribe):
             self.wfile.write(body)
 
         def do_GET(self):
+            last_seen[0] = time.time()
             if self.path == "/health":
                 self._send(200, status)
             else:
                 self._send(404, {"error": "not found"})
 
         def do_POST(self):
+            last_seen[0] = time.time()
             if self.path != "/transcribe":
                 return self._send(404, {"error": "not found"})
             if not status["ready"]:

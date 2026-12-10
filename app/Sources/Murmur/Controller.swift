@@ -53,6 +53,8 @@ final class Controller: ObservableObject {
         let app: NSRunningApplication?
         var context = CursorContext.unknown
         var releasedAt: Date?
+        var endedAt: Date?
+        var textAt: Date?
         init(engineID: String, pipeline: ChunkPipeline, app: NSRunningApplication?) {
             self.engineID = engineID; self.pipeline = pipeline; self.app = app
         }
@@ -243,6 +245,7 @@ final class Controller: ObservableObject {
             }
         }
         recorder.begin { [weak pipeline] chunk in pipeline?.submit(chunk) }
+        engines.prime(engineID)
         phase = .recording
         overlay.set(engines.state(engineID) == .ready ? .listening : .listening)
         if engines.state(engineID) != .ready { engines.start(engineID) }
@@ -276,12 +279,14 @@ final class Controller: ObservableObject {
 
         recorder.end(tailMs: prefs.tailMs) { [weak self] ending in
             guard let self else { return }
+            live.endedAt = Date()
             if quickTap { DispatchQueue.main.async { self.lastTapHadSpeech = ending.anySpeech } }
             if ending.finalHasSpeech || (ending.anySpeech && live.pipeline.chunkCount == 0) {
                 live.pipeline.submit(ending.finalChunk)
             }
             Task {
                 let raw = await live.pipeline.finish()
+                live.textAt = Date()
                 await MainActor.run { self.finish(live, raw: raw, audio: ending.allAudio, anySpeech: ending.anySpeech) }
             }
         }
@@ -315,6 +320,10 @@ final class Controller: ObservableObject {
         insertWhenKeyReleased(text) { [weak self] in
             guard let self else { return }
             let latency = Date().timeIntervalSince(live.releasedAt ?? Date()) * 1000
+            if let r = live.releasedAt {
+                let ms = { (d: Date?) in d.map { Int($0.timeIntervalSince(r) * 1000) } ?? -1 }
+                mlog("latency total=\(Int(latency)) audio_done=\(ms(live.endedAt)) text=\(ms(live.textAt)) engine=\(Int(live.pipeline.engineMs)) chunks=\(live.pipeline.chunkCount) audio_s=\(String(format: "%.1f", Double(audio.count) / 16000))")
+            }
             self.lastLatencyMs = Int(latency.rounded())
             self.overlay.set(.done(Int(latency.rounded())), hideAfter: 0.9)
             let entry = HistoryEntry(engineID: live.engineID, text: text, rawText: raw,

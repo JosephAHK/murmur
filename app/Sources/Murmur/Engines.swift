@@ -247,8 +247,22 @@ final class EngineManager: ObservableObject {
         states[id] = isInstalled(id) ? .offline : .notInstalled
     }
 
-    func stopOwned() {
-        for (_, p) in procs where p.isRunning { p.terminate() }
+    /// On quit, models are left running so the next launch picks them up instantly;
+    /// each one exits by itself after 15 minutes without the app checking in.
+    func stopOwned() {}
+
+    /// Wakes the GPU and the model's caches while you're still talking, so the real request
+    /// at release doesn't pay for an idle GPU. Fire-and-forget.
+    func prime(_ id: String) {
+        guard state(id) == .ready else { return }
+        let spec = engineSpec(id)
+        var req = URLRequest(url: URL(string: "http://127.0.0.1:\(spec.port)/transcribe")!)
+        req.httpMethod = "POST"
+        req.setValue("en", forHTTPHeaderField: "X-Language")
+        var rng = SystemRandomNumberGenerator()
+        let noise = (0..<8000).map { _ in Float(Int(rng.next() % 2001) - 1000) / 100_000 }
+        let body = noise.withUnsafeBufferPointer { Data(buffer: $0) }
+        session.uploadTask(with: req, from: body).resume()
     }
 
     /// Waits until the engine reports ready (starting it if needed).
