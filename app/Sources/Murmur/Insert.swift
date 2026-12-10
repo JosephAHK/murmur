@@ -93,7 +93,7 @@ enum TextInserter {
         let mine = pb.changeCount
         post(9, flags: .maskCommand)  // ⌘V
         guard restore else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        let restoreIt = {
             guard pb.changeCount == mine else { return }  // something else used the clipboard since
             pb.clearContents()
             if saved.isEmpty { return }
@@ -104,6 +104,17 @@ enum TextInserter {
             }
             pb.writeObjects(items)
         }
+        pendingRestore = restoreIt
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { restoreNow() }
+    }
+
+    /// Put the user's clipboard back right now (called when *they* press ⌘V), so a quick paste after
+    /// dictating gets what they copied, not the words Murmur just typed.
+    private static var pendingRestore: (() -> Void)?
+    static func restoreNow() {
+        guard let r = pendingRestore else { return }
+        pendingRestore = nil
+        r()
     }
 
     private static func type(_ text: String) {

@@ -152,6 +152,8 @@ final class HotkeyMonitor {
         let raw = event.flags.rawValue
         let mods = raw & HotkeySpec.relevant
         let code = event.getIntegerValueField(.keyboardEventKeycode)
+        // The user's own ⌘V right after a dictation: restore their clipboard before the paste goes through.
+        if type == .keyDown, code == 9, event.flags.contains(.maskCommand) { TextInserter.restoreNow() }
 
         if let key = spec.keyCode {
             // Modifiers + key (or a lone key): the key itself is the trigger; swallow it so it never types.
