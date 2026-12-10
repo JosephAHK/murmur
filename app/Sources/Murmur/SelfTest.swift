@@ -41,6 +41,23 @@ enum SelfTest {
         check("raw style", TextPipeline.process("Um, git hub status.", prefs: p, context: .unknown, bundleID: "t.raw"), "Um, git hub status.")
         p.appStyles = styles
 
+        print("\nSilence detection")
+        func ending(_ audio: [Float]) async -> Recorder.Ending {
+            let rec = Recorder(); rec.preRollSamples = 0; rec.chunking = true
+            rec.begin { _ in }
+            for i in stride(from: 0, to: audio.count, by: 160) { rec.feed(Array(audio[i..<min(i + 160, audio.count)])) }
+            return await withCheckedContinuation { c in rec.end(tailMs: 0) { c.resume(returning: $0) } }
+        }
+        var rng = SystemRandomNumberGenerator()
+        var silent = (0..<160000).map { _ in Float(Int(rng.next() % 2001) - 1000) / 400_000 }  // ±0.0025 hiss
+        for k in 0..<12 { let at = 8000 + k * 12000; for i in 0..<480 { silent[at + i] += Float(i % 7 == 0 ? 0.08 : -0.05) } } // clicks, 30 ms each
+        let e1 = await ending(silent)
+        check("10 s of hiss and clicks counts as silence", e1.anySpeech ? "speech" : "silence", "silence")
+        if let d = try? Data(contentsOf: Paths.bench.appendingPathComponent("medium.f32")) {
+            let e2 = await ending(d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) })
+            check("a real sentence counts as speech", e2.anySpeech ? "speech" : "silence", "speech")
+        }
+
         let engines = EngineManager()
         let wanted = args.isEmpty ? allEngines.map(\.id) : args.filter { a in allEngines.contains { $0.id == a } }
         let root = Paths.bench

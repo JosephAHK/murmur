@@ -29,6 +29,9 @@ final class Recorder {
         var silentRun = 0               // consecutive silent frames
         var speechSinceCommit = 0       // speech frames since the last cut
         var speechTotal = 0
+        var run = 0                     // current run of consecutive speech frames
+        var longestRun = 0              // longest run in the whole utterance
+        var longestRunSinceCommit = 0
         var noiseFloor: Float = 0.003
         var onChunk: ([Float]) -> Void
         init(onChunk: @escaping ([Float]) -> Void) { self.onChunk = onChunk }
@@ -77,8 +80,12 @@ final class Recorder {
             u.silentRun = 0
             u.speechSinceCommit += 1
             u.speechTotal += 1
+            u.run += 1
+            u.longestRun = max(u.longestRun, u.run)
+            u.longestRunSinceCommit = max(u.longestRunSinceCommit, u.run)
         } else {
             u.silentRun += 1
+            u.run = 0
         }
         guard chunking else { return }
         let end = u.frameRMS.count * Self.frame
@@ -102,6 +109,7 @@ final class Recorder {
         let chunk = Array(u.samples[u.committed..<idx])
         u.committed = idx
         u.speechSinceCommit = 0
+        u.longestRunSinceCommit = 0
         u.onChunk(chunk)
     }
 
@@ -134,7 +142,12 @@ final class Recorder {
         let finalHasSpeech: Bool
         let allAudio: [Float]
         let anySpeech: Bool
+        let speechMs: Int       // total voiced time
     }
+
+    /// Real speech is sustained: at least 5 consecutive voiced frames (100 ms). Clicks, breaths and
+    /// headset hiss are one or two frames, so a silent hold never reaches the model.
+    static let minSpeechRun = 5
 
     /// Ends the utterance after `tailMs` more audio and returns what's left to transcribe.
     func end(tailMs: Int, completion: @escaping (Ending) -> Void) {
@@ -142,8 +155,9 @@ final class Recorder {
             guard let u = self.utterance else { return }
             self.utterance = nil
             let rest = Array(u.samples[u.committed...])
-            completion(Ending(finalChunk: rest, finalHasSpeech: u.speechSinceCommit >= 2,
-                              allAudio: u.samples, anySpeech: u.speechTotal >= 3))
+            completion(Ending(finalChunk: rest, finalHasSpeech: u.longestRunSinceCommit >= Self.minSpeechRun,
+                              allAudio: u.samples, anySpeech: u.longestRun >= Self.minSpeechRun,
+                              speechMs: u.speechTotal * 20))
         }
     }
 

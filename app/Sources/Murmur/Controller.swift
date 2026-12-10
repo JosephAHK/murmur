@@ -53,6 +53,7 @@ final class Controller: ObservableObject {
         let app: NSRunningApplication?
         var context = CursorContext.unknown
         var releasedAt: Date?
+        var speechMs = 0
         var endedAt: Date?
         var textAt: Date?
         init(engineID: String, pipeline: ChunkPipeline, app: NSRunningApplication?) {
@@ -280,6 +281,8 @@ final class Controller: ObservableObject {
         recorder.end(tailMs: prefs.tailMs) { [weak self] ending in
             guard let self else { return }
             live.endedAt = Date()
+            live.speechMs = ending.speechMs
+            mlog("utterance audio=\(String(format: "%.1f", Double(ending.allAudio.count) / 16000))s voiced=\(ending.speechMs)ms speech=\(ending.anySpeech)")
             if quickTap { DispatchQueue.main.async { self.lastTapHadSpeech = ending.anySpeech } }
             if ending.finalHasSpeech || (ending.anySpeech && live.pipeline.chunkCount == 0) {
                 live.pipeline.submit(ending.finalChunk)
@@ -303,8 +306,9 @@ final class Controller: ObservableObject {
             return
         }
         // Whisper-family models invent these on silence or noise; drop them when the clip had little speech.
-        let hallucinations: Set<String> = ["thank you", "thanks for watching", "you", "bye", "thank you for watching", "so"]
-        if hallucinations.contains(TextPipeline.normalize(raw)), Double(audio.count) / Double(Recorder.rate) < 1.6, live.pipeline.chunkCount <= 1 {
+        let hallucinations: Set<String> = ["thank you", "thanks for watching", "thank you for watching", "thanks", "you", "bye", "so",
+                                           "yeah", "yes", "yep", "okay", "ok", "oh", "hmm", "mm", "mhm", "uh", "um", "ah", "i"]
+        if hallucinations.contains(TextPipeline.normalize(raw)), live.speechMs < 300, live.pipeline.chunkCount <= 1 {
             mlog("dropped likely hallucination (\(raw.count) chars)")
             overlay.set(.message("Didn't catch that"), hideAfter: 1.0)
             return
