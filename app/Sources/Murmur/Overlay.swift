@@ -157,8 +157,6 @@ struct OverlayView: View {
                 EmptyView()
             }
         }
-        .id(stateKey)
-        .transition(.opacity)
         .fixedSize()
         .padding(.horizontal, 14)
         .frame(height: 30, alignment: .center)
