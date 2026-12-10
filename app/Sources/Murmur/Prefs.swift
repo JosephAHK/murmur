@@ -13,7 +13,7 @@ struct Snippet: Codable, Identifiable, Hashable {
 }
 
 enum WritingStyle: String, Codable, CaseIterable, Identifiable {
-    case standard, casual, formal, raw
+    case standard, casual, formal, raw, prompt
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -21,6 +21,7 @@ enum WritingStyle: String, Codable, CaseIterable, Identifiable {
         case .casual: return "Casual"
         case .formal: return "Formal"
         case .raw: return "Raw"
+        case .prompt: return "Prompt"
         }
     }
     var detail: String {
@@ -29,6 +30,7 @@ enum WritingStyle: String, Codable, CaseIterable, Identifiable {
         case .casual: return "lowercase start, no final period"
         case .formal: return "Capitalized, always ends with punctuation"
         case .raw: return "Exactly what the model wrote, for code and terminals"
+        case .prompt: return "Rewritten into an engineered prompt by Gemini or Claude (your key)"
         }
     }
     var example: String {
@@ -37,6 +39,7 @@ enum WritingStyle: String, Codable, CaseIterable, Identifiable {
         case .casual: return "sounds good, see you at two"
         case .formal: return "Sounds good. See you at two."
         case .raw: return "um sounds good see you at two"
+        case .prompt: return "Goal: … Requirements: … Done when: …"
         }
     }
 }
@@ -94,6 +97,11 @@ final class Prefs: ObservableObject {
         didSet { d.set(try? JSONEncoder().encode(appStyles), forKey: "appStyles") }
     }
     @Published var defaultStyle: WritingStyle { didSet { d.set(defaultStyle.rawValue, forKey: "defaultStyle") } }
+    @Published var aiProvider: AIProvider { didSet { d.set(aiProvider.rawValue, forKey: "aiProvider") } }
+    @Published var geminiModel: String { didSet { d.set(geminiModel, forKey: "geminiModel") } }
+    @Published var claudeModel: String { didSet { d.set(claudeModel, forKey: "claudeModel") } }
+    @Published var promptInstructions: String { didSet { d.set(promptInstructions, forKey: "promptInstructions") } }
+    @Published var promptRules: String { didSet { d.set(promptRules, forKey: "promptRules") } }
     @Published var typingWPM: Int { didSet { d.set(typingWPM, forKey: "typingWPM") } }
     @Published var openHomeAtLaunch: Bool { didSet { d.set(openHomeAtLaunch, forKey: "openHomeAtLaunch") } }
     @Published var replacements: [Replacement] {
@@ -132,6 +140,11 @@ final class Prefs: ObservableObject {
         showPartial = d.bool(forKey: "showPartial")
         vocabulary = d.string(forKey: "vocabulary")!
         typingWPM = d.integer(forKey: "typingWPM")
+        aiProvider = d.string(forKey: "aiProvider").flatMap(AIProvider.init(rawValue:)) ?? .gemini
+        geminiModel = d.string(forKey: "geminiModel") ?? "gemini-2.5-flash"
+        claudeModel = d.string(forKey: "claudeModel") ?? "claude-opus-5-5"
+        promptInstructions = d.string(forKey: "promptInstructions") ?? ""
+        promptRules = d.string(forKey: "promptRules") ?? ""
         defaultStyle = d.string(forKey: "defaultStyle").flatMap(WritingStyle.init(rawValue:)) ?? .standard
         openHomeAtLaunch = d.bool(forKey: "openHomeAtLaunch")
         snippets = (d.data(forKey: "snippets")).flatMap { try? JSONDecoder().decode([Snippet].self, from: $0) } ?? [

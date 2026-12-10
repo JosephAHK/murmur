@@ -347,7 +347,29 @@ final class Controller: ObservableObject {
             else { overlay.set(.message("No speech heard"), hideAfter: 1.0) }
             return
         }
-        let text = TextPipeline.process(raw, prefs: prefs, context: live.context, bundleID: live.app?.bundleIdentifier)
+        let cleaned = TextPipeline.process(raw, prefs: prefs, context: live.context, bundleID: live.app?.bundleIdentifier)
+        let wantsPrompt = TextPipeline.style(for: live.app?.bundleIdentifier, prefs: prefs) == .prompt
+        let longEnough = cleaned.split(separator: " ").count >= 6   // "yes", "continue" stay as they are
+        if wantsPrompt, longEnough, AIRewriter.shared.isReady, TextPipeline.snippet(for: raw, in: prefs.snippets) == nil {
+            overlay.set(.rewriting)
+            let started = Date()
+            Task {
+                let result: (String, String?)
+                do { result = (try await AIRewriter.shared.rewrite(cleaned), nil) }
+                catch {
+                    mlog("rewrite failed: \(error.localizedDescription)")
+                    result = (cleaned, "Prompt rewrite failed: \(error.localizedDescription)")
+                }
+                mlog(String(format: "rewrite %@ in %.0f ms (%d → %d chars)", result.1 == nil ? "ok" : "fell back",
+                            Date().timeIntervalSince(started) * 1000, cleaned.count, result.0.count))
+                await MainActor.run { self.deliver(result.0, raw: raw, audio: audio, live: live, note: result.1) }
+            }
+            return
+        }
+        deliver(cleaned, raw: raw, audio: audio, live: live, note: nil)
+    }
+
+    private func deliver(_ text: String, raw: String, audio: [Float], live: Live, note: String?) {
         lastText = text
         insertWhenKeyReleased(text) { [weak self] in
             guard let self else { return }
@@ -357,7 +379,8 @@ final class Controller: ObservableObject {
                 mlog("latency total=\(Int(latency)) audio_done=\(ms(live.endedAt)) text=\(ms(live.textAt)) engine=\(Int(live.pipeline.engineMs)) chunks=\(live.pipeline.chunkCount) audio_s=\(String(format: "%.1f", Double(audio.count) / 16000))")
             }
             self.lastLatencyMs = Int(latency.rounded())
-            self.overlay.set(.done(Int(latency.rounded())), hideAfter: 0.9)
+            if let note { self.overlay.set(.error(note), hideAfter: 2.5) }
+            else { self.overlay.set(.done(Int(latency.rounded())), hideAfter: 0.9) }
             let entry = HistoryEntry(engineID: live.engineID, text: text, rawText: raw,
                                      audioSeconds: Double(audio.count) / Double(Recorder.rate),
                                      engineMs: live.pipeline.engineMs, latencyMs: latency,

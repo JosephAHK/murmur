@@ -6,6 +6,7 @@ enum OverlayState: Equatable {
     case listening
     case loading(String)
     case transcribing
+    case rewriting
     case done(Int)
     case message(String)
     case error(String)
@@ -126,6 +127,7 @@ struct OverlayView: View {
         case .listening: return "listening\(model.locked)"
         case .loading: return "loading"
         case .transcribing: return "transcribing"
+        case .rewriting: return "rewriting"
         case .done: return "done"
         case .message(let m): return "message" + m
         case .error(let m): return "error" + m
@@ -145,6 +147,10 @@ struct OverlayView: View {
                 ProgressView().controlSize(.mini).tint(.white)
                 Text("Loading \(name)…").pillText()
             case .transcribing:
+                Dots()
+            case .rewriting:
+                Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(red: 0.75, green: 0.68, blue: 1))
+                Text("Writing prompt").pillText()
                 Dots()
             case .done(let ms):
                 Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.green)

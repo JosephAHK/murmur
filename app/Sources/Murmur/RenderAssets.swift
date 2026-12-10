@@ -33,6 +33,10 @@ import SwiftUI
         HomeNav.shared.page = .home
         snapshot(env(AnyView(HomeView().frame(width: 1180, height: 800))), to: out.appendingPathComponent("home-start.png"), light: true)
         c.history.setDemoEntries(all)
+        SettingsPage.initialTab = .ai
+        HomeNav.shared.page = .settings
+        snapshot(env(AnyView(HomeView().frame(width: 1180, height: 1400))), to: out.appendingPathComponent("home-ai.png"), light: true)
+        SettingsPage.initialTab = .general
         for (page, name) in [(HomePage.home, "home"), (.history, "home-history"), (.dictionary, "home-dictionary"), (.snippets, "home-snippets"), (.style, "home-style"), (.models, "home-models"), (.settings, "home-settings")] {
             HomeNav.shared.page = page
             snapshot(env(AnyView(HomeView().frame(width: 1180, height: 800))), to: out.appendingPathComponent("\(name).png"), light: true)

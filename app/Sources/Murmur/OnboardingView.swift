@@ -38,6 +38,22 @@ struct OnboardingView: View {
                     EmptyView()
                 }
             }
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Optional. Apps you set to the Prompt style (like your terminal) get your words rewritten into an engineered prompt by Gemini or Claude. Everything else stays on this Mac.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    AISetupView(compact: true)
+                }
+                .padding(.top, 8)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles").font(.title2).foregroundStyle(Theme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Prompt rewriting (optional)").font(.headline)
+                        Text("Add a Gemini or Claude API key").font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+            }
             Divider()
             Text("Hold **\(prefs.hotkey.label)** and talk; let go and the text appears where your cursor is. Double-tap to go hands-free. Esc cancels.")
                 .fixedSize(horizontal: false, vertical: true)

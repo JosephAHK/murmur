@@ -1489,8 +1489,9 @@ struct SettingRow<Control: View>: View {
 }
 
 struct SettingsPage: View {
-    enum Tab: String, CaseIterable, Identifiable { case general = "General", microphone = "Microphone", writing = "Writing"; var id: String { rawValue } }
-    @State private var tab: Tab = .general
+    enum Tab: String, CaseIterable, Identifiable { case general = "General", microphone = "Microphone", writing = "Writing", ai = "AI"; var id: String { rawValue } }
+    static var initialTab: Tab = .general
+    @State private var tab: Tab = SettingsPage.initialTab
     @EnvironmentObject var prefs: Prefs
     @EnvironmentObject var c: Controller
     @State private var devices: [InputDevice] = AudioDevices.inputs()
@@ -1517,6 +1518,7 @@ struct SettingsPage: View {
                 case .general: general
                 case .microphone: microphone
                 case .writing: writing
+                case .ai: AISettingsTab()
                 }
             }
             .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 40)

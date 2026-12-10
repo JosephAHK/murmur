@@ -44,7 +44,7 @@ enum TextPipeline {
     static func applyStyle(_ s: String, _ style: WritingStyle, protected: Set<String>) -> String {
         var t = s
         switch style {
-        case .standard, .raw:
+        case .standard, .raw, .prompt:
             return t
         case .casual:
             let first = String(t.prefix { !$0.isWhitespace && !",.!?;:".contains($0) })
