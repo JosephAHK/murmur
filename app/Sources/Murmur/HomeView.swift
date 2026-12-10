@@ -680,6 +680,7 @@ struct HistoryPage: View {
     @State private var selection: UUID?
     @State private var search = ""
     @State private var confirmClear = false
+    @AppStorage("historyListWidth") private var listWidth: Double = 420
 
     private var filtered: [HistoryEntry] {
         search.isEmpty ? history.entries : history.entries.filter { $0.text.localizedCaseInsensitiveContains(search) || ($0.appName ?? "").localizedCaseInsensitiveContains(search) }
@@ -731,9 +732,11 @@ struct HistoryPage: View {
                     .padding(.horizontal, 16).padding(.bottom, 24)
                 }
             }
-            .frame(width: 420)
+            .frame(width: listWidth)
             .background(Theme.panel)
-            .overlay(alignment: .trailing) { Rectangle().fill(Theme.line).frame(width: 1) }
+            .overlay(alignment: .trailing) {
+                SplitHandle(width: $listWidth, range: 300...640)
+            }
 
             Group {
                 if let id = selection, let e = history.entries.first(where: { $0.id == id }) {
@@ -748,7 +751,7 @@ struct HistoryPage: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.panel)
-            .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1) }
+
         }
         .onAppear { selection = selection ?? history.entries.first?.id }
         .confirmationDialog("Delete all \(history.entries.count) dictations and their recordings?", isPresented: $confirmClear) {
@@ -767,6 +770,33 @@ struct HistoryPage: View {
             }
             history.delete(e.id)
         }
+    }
+}
+
+/// The hairline between two panes; drag it to resize the left one. Wider invisible grab area, resize cursor.
+struct SplitHandle: View {
+    @Binding var width: Double
+    let range: ClosedRange<Double>
+    @State private var start: Double?
+    @State private var hover = false
+    var body: some View {
+        Rectangle().fill(hover || start != nil ? Theme.accent.opacity(0.5) : Theme.line)
+            .frame(width: hover || start != nil ? 2 : 1)
+            .frame(width: 10)
+            .contentShape(Rectangle())
+            .offset(x: 5)
+            .onHover { h in
+                hover = h
+                if h { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { g in
+                        if start == nil { start = width }
+                        width = min(range.upperBound, max(range.lowerBound, (start ?? width) + g.translation.width))
+                    }
+                    .onEnded { _ in start = nil }
+            )
     }
 }
 
