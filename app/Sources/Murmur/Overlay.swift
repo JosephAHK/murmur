@@ -43,6 +43,9 @@ final class OverlayController {
         host.autoresizingMask = [.width, .height]
         p.contentView = host
         panel = p
+        // Warm the window server and SwiftUI once at launch; afterwards the pill only changes alpha.
+        p.alphaValue = 0
+        p.orderFrontRegardless()
     }
 
     func set(_ s: OverlayState, hideAfter: TimeInterval? = nil) {
@@ -54,12 +57,13 @@ final class OverlayController {
         }
         withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { model.state = s }
         if s == .hidden {
-            panel.orderOut(nil)
+            panel.alphaValue = 0          // stays ordered in, so showing it again costs nothing
             model.locked = false
             return
         }
         position()
-        panel.orderFrontRegardless()
+        panel.alphaValue = 1
+        if !panel.isVisible { panel.orderFrontRegardless() }
         if let hideAfter {
             let w = DispatchWorkItem { [weak self] in self?.set(.hidden) }
             hideWork = w

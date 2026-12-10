@@ -35,6 +35,10 @@ final class Controller: ObservableObject {
     @Published private(set) var lastError: String?
 
     private var cancellables = Set<AnyCancellable>()
+    /// Opts out of App Nap: a menu-bar app idling in the background otherwise gets its key events late.
+    private var activity: NSObjectProtocol?
+    private let startSound = NSSound(named: "Tink")
+    private let stopSound = NSSound(named: "Pop")
     private var permissionTimer: Timer?
     private var coldMicStop: DispatchWorkItem?
 
@@ -74,6 +78,9 @@ final class Controller: ObservableObject {
     // MARK: lifecycle
 
     func boot() {
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+                                                          reason: "Hold-to-talk must respond instantly")
+        for s in [startSound, stopSound] { s?.volume = 0; s?.play(); s?.stop(); s?.volume = 0.25 }  // load + decode now
         audio.onSamples = { [weak self] s in self?.recorder.feed(s) }
         audio.onError = { [weak self] m in mlog("audio error: \(m)"); DispatchQueue.main.async { self?.lastError = m } }
         mlog("boot root=\(Paths.root.path) ax=\(AXIsProcessTrusted())")
@@ -170,7 +177,8 @@ final class Controller: ObservableObject {
     // MARK: hotkey gestures
 
     private func hotkeyDown() {
-        mlog("hotkey down phase=\(phase) engine=\(prefs.engineID) state=\(engines.state(prefs.engineID).label)")
+        let t0 = Date()
+        defer { mlog(String(format: "hotkey down: event arrived %.0f ms late, pill shown after %.0f ms more", hotkey.lastDeliveryMs, Date().timeIntervalSince(t0) * 1000)) }
         if locked {  // hands-free: next press stops
             locked = false
             ignoreNextUp = true
@@ -228,8 +236,6 @@ final class Controller: ObservableObject {
         }
         coldMicStop?.cancel()
         if !audio.isRunning { audio.start(); micDeviceName = audio.activeDeviceName }
-        if prefs.sounds { NSSound(named: "Tink")?.playSoftly() }
-
         let engineID = prefs.engineID
         let lang = prefs.language, verbatim = prefs.verbatim, vocab = prefs.vocabulary
         let isWhisper = engineID == "whisper"
@@ -251,7 +257,8 @@ final class Controller: ObservableObject {
         recorder.begin { [weak pipeline] chunk in pipeline?.submit(chunk) }
         engines.prime(engineID)
         phase = .recording
-        overlay.set(engines.state(engineID) == .ready ? .listening : .listening)
+        overlay.set(.listening)
+        if prefs.sounds { startSound?.stop(); startSound?.play() }
         if engines.state(engineID) != .ready { engines.start(engineID) }
 
         // Read the cursor context now, off the main thread, so release costs nothing.
@@ -278,7 +285,7 @@ final class Controller: ObservableObject {
         live.releasedAt = releasedAt
         overlay.model.partial = ""
         phase = .transcribing
-        if prefs.sounds { NSSound(named: "Pop")?.playSoftly() }
+        if prefs.sounds { stopSound?.stop(); stopSound?.play() }
         let state = engines.state(live.engineID)
         overlay.set(state == .ready ? .transcribing : .loading(engineSpec(live.engineID).name))
 

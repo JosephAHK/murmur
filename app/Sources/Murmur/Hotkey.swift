@@ -131,6 +131,9 @@ final class HotkeyMonitor {
         return true
     }
 
+    /// How late the last key event reached us (ms), from the event's own timestamp.
+    private(set) var lastDeliveryMs: Double = 0
+
     private func set(_ down: Bool) {
         guard down != isDown else { return }
         isDown = down
@@ -145,6 +148,7 @@ final class HotkeyMonitor {
         if suspended || event.getIntegerValueField(.eventSourceUserData) == murmurEventTag {
             return Unmanaged.passUnretained(event)
         }
+        lastDeliveryMs = Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- event.timestamp) / 1e6
         let raw = event.flags.rawValue
         let mods = raw & HotkeySpec.relevant
         let code = event.getIntegerValueField(.keyboardEventKeycode)
