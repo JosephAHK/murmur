@@ -19,7 +19,7 @@ struct MurmurApp: App {
                 .environmentObject(Controller.shared.engines)
                 .environmentObject(Controller.shared.history)
         } label: {
-            Image(systemName: c.phase == .recording ? "waveform.circle.fill" : c.phase == .transcribing ? "ellipsis.circle" : "waveform")
+            Image(nsImage: c.phase == .recording ? MenuBarIcon.active() : MenuBarIcon.template(hollow: c.phase == .transcribing))
         }
         .menuBarExtraStyle(.window)
     }

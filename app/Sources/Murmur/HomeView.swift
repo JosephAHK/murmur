@@ -463,6 +463,7 @@ private struct GettingStarted: View {
 
     var body: some View {
         let modelReady = engines.state(prefs.engineID) == .ready
+        VStack(spacing: 16) {
         HStack(alignment: .top, spacing: 16) {
             Card(padding: 26) {
                 VStack(alignment: .leading, spacing: 16) {
@@ -492,6 +493,7 @@ private struct GettingStarted: View {
                         Button("Clear") { practice = "" }.buttonStyle(.plain).font(.system(size: 13 * Theme.scale, weight: .medium)).foregroundStyle(Theme.accent)
                     }
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
             }
             Card(padding: 0) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -504,9 +506,11 @@ private struct GettingStarted: View {
                     step("Choose your shortcut", done: prefs.hotkey != .rightOption, last: true) { HomeNav.shared.page = .settings }
                 }
                 .padding(.bottom, 10)
+                .frame(maxHeight: .infinity, alignment: .top)
             }
             .frame(width: 320)
         }
+        .fixedSize(horizontal: false, vertical: true)
         Card(padding: 26) {
             VStack(alignment: .leading, spacing: 16) {
                 SectionHeader(title: "Things to try")
@@ -517,6 +521,7 @@ private struct GettingStarted: View {
                     tip("Cancel", "Press Esc while recording and nothing is typed.")
                 }
             }
+        }
         }
     }
 
