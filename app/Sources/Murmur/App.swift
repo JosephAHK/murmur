@@ -96,10 +96,18 @@ enum Windows {
             let host = NSHostingView(rootView: root)
             host.sizingOptions = []   // the window keeps its size; pages never resize it (no jumping traffic lights)
             w.contentView = host
-            w.contentMinSize = NSSize(width: 1100, height: 740)
+            // Resizable, but never below the size where the sidebar and pages still fit.
+            let minSize = NSSize(width: 960, height: 640)
+            w.contentMinSize = minSize
             w.isReleasedWhenClosed = false
             w.setFrameAutosaveName("MurmurHome")
-            if !w.setFrameUsingName("MurmurHome") { w.center() }
+            if w.setFrameUsingName("MurmurHome") {
+                let c = w.contentRect(forFrameRect: w.frame).size
+                if c.width < minSize.width || c.height < minSize.height { w.setContentSize(NSSize(width: 1180, height: 780)); w.center() }
+            } else {
+                w.setContentSize(NSSize(width: 1180, height: 780))
+                w.center()
+            }
             w.delegate = homeDelegate
             open["home"] = w
             NSApp.activate(ignoringOtherApps: true)

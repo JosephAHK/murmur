@@ -250,7 +250,7 @@ struct HomeView: View {
             .padding(.vertical, 10).padding(.trailing, 10)
         }
         .background(Theme.page)
-        .frame(minWidth: 1100, minHeight: 740)
+        .frame(minWidth: 960, minHeight: 640)
         .ignoresSafeArea()   // sidebar and page backgrounds run under the transparent title bar
         .scrollIndicators(.never)   // no legacy scroll bars cutting into the panel
         .environment(\.colorScheme, .light)
@@ -354,7 +354,7 @@ struct PageScroll<Content: View>: View {
                 content()
             }
             .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 40)
-            .frame(maxWidth: 920, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -412,7 +412,7 @@ struct HomeDashboard: View {
                 }
             }
             .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 40)
-            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -874,7 +874,7 @@ struct HistoryDetail: View {
                 }
             }
             .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 40)
-            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -1300,7 +1300,7 @@ struct SettingsPage: View {
                 }
             }
             .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 40)
-            .frame(maxWidth: 820, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .confirmationDialog("Delete all dictations and their recordings?", isPresented: $confirmClear) {
