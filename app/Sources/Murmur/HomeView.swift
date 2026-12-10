@@ -36,6 +36,8 @@ enum Theme {
 
 struct Card<Content: View>: View {
     var padding: CGFloat = 24
+    var border: Color = Theme.line
+    var borderWidth: CGFloat = 1
     @ViewBuilder let content: () -> Content
     var body: some View {
         content()
@@ -44,7 +46,7 @@ struct Card<Content: View>: View {
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card)
             )
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(border, lineWidth: borderWidth))
     }
 }
 
@@ -619,6 +621,7 @@ private struct RecentCard: View {
 }
 
 private struct EntryRow: View {
+    @EnvironmentObject var history: HistoryStore
     let entry: HistoryEntry
     @State private var hovering = false
     @State private var copied = false
@@ -643,6 +646,7 @@ private struct EntryRow: View {
             }
             .buttonStyle(.plain).foregroundStyle(Theme.sub).help("Copy")
             .opacity(hovering || copied ? 1 : 0)
+            DeleteX { history.delete(entry.id) }.opacity(hovering ? 1 : 0)
         }
         .padding(.horizontal, 24).padding(.vertical, 14)
         .contentShape(Rectangle())
@@ -735,8 +739,42 @@ struct HistoryPage: View {
     }
 
     private func listRow(_ e: HistoryEntry) -> some View {
-        let on = selection == e.id
-        return Button { selection = e.id } label: {
+        HistoryListRow(entry: e, selected: selection == e.id, select: { selection = e.id }) {
+            if selection == e.id {
+                let list = filtered
+                if let i = list.firstIndex(where: { $0.id == e.id }) {
+                    selection = i + 1 < list.count ? list[i + 1].id : (i > 0 ? list[i - 1].id : nil)
+                }
+            }
+            history.delete(e.id)
+        }
+    }
+}
+
+/// Small round ✕ that deletes straight away (no confirmation).
+struct DeleteX: View {
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 10 * Theme.scale, weight: .bold))
+                .foregroundStyle(hover ? Color.white : Theme.sub)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(hover ? Color.red.opacity(0.85) : Theme.field))
+        }
+        .buttonStyle(.plain).help("Delete").onHover { hover = $0 }
+    }
+}
+
+private struct HistoryListRow: View {
+    let entry: HistoryEntry
+    let selected: Bool
+    let select: () -> Void
+    let delete: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        let e = entry, on = selected
+        return Button(action: select) {
             HStack(alignment: .top, spacing: 12) {
                 AppIconView(bundleID: e.bundleID, name: e.appName, size: 22).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 4) {
@@ -744,12 +782,14 @@ struct HistoryPage: View {
                     Text(e.date.formatted(date: .omitted, time: .shortened)).font(Theme.meta).foregroundStyle(Theme.faint)
                 }
                 Spacer(minLength: 0)
+                DeleteX(action: delete).opacity(hovering ? 1 : 0).padding(.top, 1)
             }
             .padding(.horizontal, 12).padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? Theme.selected : .clear))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? Theme.selected : (hovering ? Theme.field.opacity(0.6) : .clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -796,7 +836,7 @@ struct HistoryDetail: View {
                 if entry.hasAudio {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .bottom) {
-                            SectionHeader(title: "Benchmark other models", detail: "Run this recording through every model and compare speed and wording.")
+                            SectionHeader(title: "Benchmark other models", detail: "Each model warms up on this recording first, then is timed, one model at a time.")
                             Spacer()
                             Button("Run all") { runAll() }.controlSize(.large).disabled(results.values.contains { $0.running })
                         }
@@ -853,7 +893,7 @@ struct HistoryDetail: View {
 
     private func run(_ id: String) async {
         await MainActor.run { results[id] = CompareResult(running: true) }
-        let r = await c.retranscribe(entry, engine: id)
+        let r = await c.benchmark(entry, engine: id)
         await MainActor.run { results[id] = r.map { CompareResult(text: $0.0, ms: $0.1) } ?? CompareResult(failed: true) }
     }
 
@@ -1007,7 +1047,7 @@ struct StylePage: View {
                 ForEach(WritingStyle.allCases) { st in
                     let on = prefs.defaultStyle == st
                     Button { prefs.defaultStyle = st } label: {
-                    Card(padding: 20) {
+                    Card(padding: 20, border: on ? Theme.accent : Theme.line, borderWidth: on ? 1.5 : 1) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(st.label).font(Theme.h2).foregroundStyle(Theme.ink)
@@ -1022,7 +1062,6 @@ struct StylePage: View {
                                 .padding(.top, 4)
                         }
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Theme.accent : .clear, lineWidth: 1.5))
                     .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

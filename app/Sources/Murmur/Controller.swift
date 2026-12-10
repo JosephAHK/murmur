@@ -351,7 +351,22 @@ final class Controller: ObservableObject {
 
     /// Runs a saved clip through one engine (whole clip, no chunking). Starts the engine if needed
     /// and, unless it's the active one or "keep all warm" is on, stops it afterwards.
-    func retranscribe(_ entry: HistoryEntry, engine id: String) async -> (String, Double)? {
+    /// Benchmarks run one at a time so models never compete for the GPU.
+    private var benchTail: Task<Void, Never>?
+
+    func benchmark(_ entry: HistoryEntry, engine id: String) async -> (String, Double)? {
+        let prev = benchTail
+        let job = Task { () -> (String, Double)? in
+            await prev?.value
+            return await self.retranscribe(entry, engine: id, timedRuns: 2)
+        }
+        benchTail = Task { _ = await job.value }
+        return await job.value
+    }
+
+    /// Transcribes a saved clip. With timedRuns > 0, first does an untimed warm-up pass and reports the
+    /// fastest of the timed passes: steady-state speed, not load or first-run cost.
+    func retranscribe(_ entry: HistoryEntry, engine id: String, timedRuns: Int = 0) async -> (String, Double)? {
         guard let audio = history.loadAudio(entry.id) else { return nil }
         let wasUp = engines.state(id) == .ready || engines.state(id) == .starting
         defer {
@@ -361,8 +376,16 @@ final class Controller: ObservableObject {
         }
         guard await engines.waitReady(id) else { return nil }
         let isWhisper = id == "whisper"
-        guard let r = try? await engines.transcribe(id, samples: audio, language: prefs.language, verbatim: prefs.verbatim,
-                                                    prompt: isWhisper ? prefs.vocabulary : "") else { return nil }
+        func once() async -> TranscribeResult? {
+            try? await engines.transcribe(id, samples: audio, language: prefs.language, verbatim: prefs.verbatim,
+                                          prompt: isWhisper ? prefs.vocabulary : "")
+        }
+        guard var r = await once() else { return nil }
+        if timedRuns > 0 {
+            var best = Double.infinity
+            for _ in 0..<timedRuns { if let t = await once() { best = min(best, t.engineMs); r = t } }
+            if best.isFinite { r = TranscribeResult(text: r.text, engineMs: best) }
+        }
         let text = TextPipeline.process(r.text, prefs: prefs, context: .unknown)
         return (text, r.engineMs)
     }
