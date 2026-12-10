@@ -61,20 +61,22 @@ Murmur removes both waits:
 
 ## Install
 
-1. **Download** `Murmur-1.0.0.dmg` from [Releases](https://github.com/JosephAHK/murmur/releases/latest) and drag **Murmur** into **Applications**.
-2. **Open it the first time.** Builds aren't notarized yet (see [Roadmap](#roadmap)), so macOS will refuse the first launch.
-   Either right-click Murmur in Applications › **Open** › **Open**, or run:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Murmur.app
-   ```
+1. **Download** the latest `Murmur-x.y.z.dmg` from [Releases](https://github.com/JosephAHK/murmur/releases/latest), open it, and drag **Murmur** into **Applications**.
+2. **Open it the first time.** Builds aren't notarized by Apple yet (see [Roadmap](#roadmap)), so macOS stops the first launch with *"Murmur" Not Opened*. Click **Done**, then either:
+   - open **System Settings › Privacy & Security**, scroll down to *"Murmur" was blocked* and click **Open Anyway** (macOS 15 and later no longer allow right-click › Open), or
+   - run this once in Terminal:
+     ```bash
+     xattr -dr com.apple.quarantine /Applications/Murmur.app
+     ```
 3. **Follow the welcome window.** It asks for:
    - **Microphone**, to hear you.
-   - **Accessibility**, for the global hotkey, reading the characters around your cursor, and pasting.
-   - **A model.** One click installs Cohere Transcribe 2 Nano: a private Python environment and the weights,
-     about 1 GB, into `~/Library/Application Support/Murmur`. Other models install from the menu bar.
+   - **Accessibility**, for the global shortcut, reading the characters around your cursor, and pasting. Switch Murmur on in the list that opens.
+   - **A model.** One click installs Cohere Transcribe 2 Nano, about 1 GB, with a progress bar. Murmur sets up its own private Python with [uv](https://github.com/astral-sh/uv), so you don't need Python, Homebrew, git or Xcode. Everything goes into `~/Library/Application Support/Murmur`.
+
+Then hold **right ⌥** (or any shortcut you set) and talk. The whole first run takes about a minute on a fast connection.
 
 Murmur needs an Apple Silicon Mac (M1 or later) with macOS 14 Sonoma or newer.
-It's been developed and measured on an M5 with 16 GB.
+It's developed and measured on an M5 with 16 GB.
 
 ## Using it
 
@@ -334,7 +336,7 @@ murmur/
 |---|---|
 | Nothing happens when I hold the shortcut | System Settings › Privacy & Security › **Accessibility**. Remove any old Murmur entry, then add and enable the current one. The shortcut works within a second, with no restart |
 | "Microphone permission needed" | Privacy & Security › **Microphone** › enable Murmur |
-| macOS says the app is damaged or from an unidentified developer | `xattr -dr com.apple.quarantine /Applications/Murmur.app` (the builds are ad-hoc signed and not notarized) |
+| *"Murmur" Not Opened* or "damaged" on first launch | System Settings › Privacy & Security › **Open Anyway**, or `xattr -dr com.apple.quarantine /Applications/Murmur.app` (builds aren't notarized yet) |
 | The audio sounds sped up or garbled | Usually the mic switched (a headset connected) or changed sample rate. Murmur watches for both and rebuilds the audio path within about 2 seconds. Check *Microphone* in Settings |
 | Whisper types "Thank you" or "You" | It invents those on near-silence. Murmur drops them when the clip had almost no speech, so try again a little louder |
 | AirPods sound bad while Murmur runs | Keeping the mic ready holds Bluetooth headsets in call mode. Choose the built-in mic, or turn off *Keep the microphone ready* |
