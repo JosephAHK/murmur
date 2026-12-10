@@ -119,6 +119,19 @@ struct OverlayView: View {
         .padding(.bottom, 2)
     }
 
+    /// One id per visual state, so SwiftUI cross-fades contents instead of stretching them.
+    private var stateKey: String {
+        switch model.state {
+        case .listening: return "listening\(model.locked)"
+        case .loading: return "loading"
+        case .transcribing: return "transcribing"
+        case .done: return "done"
+        case .message(let m): return "message" + m
+        case .error(let m): return "error" + m
+        case .hidden: return "hidden"
+        }
+    }
+
     @ViewBuilder private var pill: some View {
         HStack(spacing: 8) {
             switch model.state {
@@ -144,8 +157,12 @@ struct OverlayView: View {
                 EmptyView()
             }
         }
+        .id(stateKey)
+        .transition(.opacity)
+        .fixedSize()
         .padding(.horizontal, 14)
-        .frame(height: 30)
+        .frame(height: 30, alignment: .center)
+        .clipShape(Capsule(style: .continuous))   // nothing draws outside the pill while it resizes
         .background(
             Capsule(style: .continuous)
                 .fill(.black.opacity(0.86))
