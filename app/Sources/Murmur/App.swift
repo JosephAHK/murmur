@@ -138,7 +138,7 @@ enum Windows {
 
 /// Home shows a Dock icon while open; closing it returns Murmur to the menu bar only.
 final class HomeWindowDelegate: NSObject, NSWindowDelegate {
-    static let minContent = NSSize(width: 960, height: 640)
+    static let minContent = NSSize(width: 1080, height: 700)
 
     /// Hard floor on live resizing (belt and braces: contentMinSize alone wasn't always honoured).
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {

@@ -250,7 +250,7 @@ struct HomeView: View {
             .padding(.vertical, 10).padding(.trailing, 10)
         }
         .background(Theme.page)
-        .frame(minWidth: 960, minHeight: 640)
+        .frame(minWidth: 1080, minHeight: 700)
         .ignoresSafeArea()   // sidebar and page backgrounds run under the transparent title bar
         .scrollIndicators(.never)   // no legacy scroll bars cutting into the panel
         .environment(\.colorScheme, .light)
@@ -697,7 +697,13 @@ struct HistoryPage: View {
         return out
     }
 
+    /// The detail pane always keeps this much room; the list gives way first.
+    private let minDetail: Double = 460
+
     var body: some View {
+        GeometryReader { geo in
+        let maxList = max(300, min(640, geo.size.width - minDetail - 1))
+        let shown = min(listWidth, maxList)
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 16) {
@@ -732,10 +738,10 @@ struct HistoryPage: View {
                     .padding(.leading, 36).padding(.trailing, 20).padding(.bottom, 24)
                 }
             }
-            .frame(width: listWidth)
+            .frame(width: shown)
             .background(Theme.panel)
 
-            SplitHandle(width: $listWidth, range: 300...640)
+            SplitHandle(width: $listWidth, range: 300...maxList)
 
             Group {
                 if let id = selection, let e = history.entries.first(where: { $0.id == id }) {
@@ -751,6 +757,7 @@ struct HistoryPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.panel)
 
+        }
         }
         .onAppear { selection = selection ?? history.entries.first?.id }
         .confirmationDialog("Delete all \(history.entries.count) dictations and their recordings?", isPresented: $confirmClear) {
@@ -785,7 +792,9 @@ struct SplitHandle: View {
             .frame(width: 1)
             .frame(maxHeight: .infinity)
             .overlay {
-                Capsule().fill(active ? Theme.accent : Color.black.opacity(0.2)).frame(width: 4, height: 36)
+                // odd width over a 1 pt line so it sits exactly centred; only while hovering or dragging
+                Capsule().fill(Theme.accent).frame(width: 5, height: 40).opacity(active ? 1 : 0)
+                    .animation(.easeOut(duration: 0.12), value: active)
             }
             .overlay {
                 // wider invisible grab area centred on the line
