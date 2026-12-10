@@ -1104,11 +1104,24 @@ struct SnippetsPage: View {
                     emptyState
                 } else {
                     let u = uses
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
-                        ForEach(prefs.snippets) { sn in
-                            SnippetCard(snippet: sn, uses: u[TextPipeline.normalize(sn.trigger)] ?? 0) { isNew = false; editing = sn }
+                    VStack(spacing: 0) {
+                        HStack(spacing: 16) {
+                            Text("PHRASE").frame(width: 220, alignment: .leading)
+                            Text("TYPES").frame(maxWidth: .infinity, alignment: .leading)
+                            Text("USES").frame(width: 56, alignment: .trailing)
+                            Color.clear.frame(width: 60)
+                        }
+                        .font(.system(size: 11 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.faint)
+                        .padding(.horizontal, 20).frame(height: 38)
+                        Divider()
+                        ForEach(Array(prefs.snippets.enumerated()), id: \.element.id) { i, sn in
+                            if i > 0 { Divider().padding(.horizontal, 20) }
+                            SnippetRow(snippet: sn, uses: u[TextPipeline.normalize(sn.trigger)] ?? 0,
+                                       edit: { isNew = false; editing = sn },
+                                       delete: { prefs.snippets.removeAll { $0.id == sn.id } })
                         }
                     }
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
                 }
             }
             .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 40)
@@ -1150,38 +1163,36 @@ struct SnippetsPage: View {
     }
 }
 
-private struct SnippetCard: View {
+private struct SnippetRow: View {
     let snippet: Snippet
     let uses: Int
-    let open: () -> Void
+    let edit: () -> Void
+    let delete: () -> Void
     @State private var hover = false
 
     var body: some View {
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    Image(systemName: "waveform").font(.system(size: 12 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.accent)
-                        .frame(width: 28, height: 28).background(Circle().fill(Theme.accentSoft))
-                    Text(snippet.trigger.isEmpty ? "No phrase yet" : "“\(snippet.trigger)”")
-                        .font(.system(size: 16 * Theme.scale, weight: .semibold)).foregroundStyle(snippet.trigger.isEmpty ? Theme.faint : Theme.ink)
-                        .lineLimit(1)
-                    Spacer()
-                    Image(systemName: "pencil").font(.system(size: 12 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.sub)
-                        .opacity(hover ? 1 : 0)
-                }
-                Text(snippet.text.isEmpty ? "Empty" : snippet.text)
-                    .font(.system(size: 13.5 * Theme.scale)).foregroundStyle(snippet.text.isEmpty ? Theme.faint : Theme.sub)
-                    .lineLimit(3).lineSpacing(2).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .topLeading)
-                Text(uses == 0 ? "Not used yet · \(snippet.text.count) characters" : "Used \(uses) time\(uses == 1 ? "" : "s") · \(snippet.text.count) characters")
-                    .font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
+        HStack(spacing: 16) {
+            Text(snippet.trigger.isEmpty ? "No phrase" : "“\(snippet.trigger)”")
+                .font(.system(size: 14 * Theme.scale, weight: .semibold))
+                .foregroundStyle(snippet.trigger.isEmpty ? Theme.faint : Theme.ink)
+                .lineLimit(1).frame(width: 220, alignment: .leading)
+            Text(snippet.text.replacingOccurrences(of: "\n", with: " ⏎ "))
+                .font(.system(size: 13.5 * Theme.scale)).foregroundStyle(Theme.sub)
+                .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(uses)").font(.system(size: 13.5 * Theme.scale).monospacedDigit()).foregroundStyle(uses == 0 ? Theme.faint : Theme.ink)
+                .frame(width: 56, alignment: .trailing)
+            HStack(spacing: 6) {
+                Button(action: edit) { Image(systemName: "pencil").font(.system(size: 12 * Theme.scale, weight: .semibold)).frame(width: 24, height: 24) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.sub).help("Edit")
+                DeleteX(action: delete)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hover ? Theme.selected.opacity(0.7) : Theme.card))
-            .contentShape(Rectangle())
+            .frame(width: 60, alignment: .trailing)
+            .opacity(hover ? 1 : 0)
         }
-        .buttonStyle(.plain).focusEffectDisabled()
+        .padding(.horizontal, 20).frame(height: 48)
+        .background(hover ? Color.black.opacity(0.025) : .clear)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: edit)
         .onHover { hover = $0 }
     }
 }
