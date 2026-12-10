@@ -1,0 +1,1 @@
+CohereLabs/cohere-transcribe-2.0-nano tests/* assets/* fp8_scales.safetensors

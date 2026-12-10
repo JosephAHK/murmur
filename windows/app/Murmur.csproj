@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Murmur</AssemblyName>
+    <RootNamespace>Murmur</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Murmur.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>1.0.0</Version>
+    <Product>Murmur</Product>
+    <Description>Instant, on-device dictation for Windows. Hold a key, talk, let go.</Description>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <TieredPGO>true</TieredPGO>
+    <NoWarn>CA1416;WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Murmur.png" />
+    <EmbeddedResource Include="Assets\Murmur.ico" LogicalName="Murmur.ico" />
+    <!-- The engine sources ship inside the exe and are unpacked to %LOCALAPPDATA%\Murmur\engines on start. -->
+    <EmbeddedResource Include="..\engines\**\*.py;..\engines\**\*.txt;..\engines\**\*.ps1"
+                      Exclude="..\engines\**\.venv\**;..\engines\**\__pycache__\**"
+                      LogicalName="engines/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

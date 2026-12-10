@@ -1,0 +1,1 @@
+istupakov/parakeet-tdt-0.6b-v2-onnx *.int8.onnx

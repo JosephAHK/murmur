@@ -1,0 +1,3 @@
+onnx-asr==0.12.0
+numpy==2.5.5
+huggingface-hub==2.7.0
