@@ -37,8 +37,22 @@ final class Controller: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     /// Opts out of App Nap: a menu-bar app idling in the background otherwise gets its key events late.
     private var activity: NSObjectProtocol?
-    private let startSound = NSSound(named: "Tink")
-    private let stopSound = NSSound(named: "Pop")
+    /// Sounds play on their own queue: waking a sleeping audio output can take ~200 ms,
+    /// and that must never hold up the pill.
+    private let soundQueue = DispatchQueue(label: "murmur.sound", qos: .userInitiated)
+    private let startSound: AVAudioPlayer? = Controller.player("Tink")   // created once, at launch
+    private let stopSound: AVAudioPlayer? = Controller.player("Pop")
+    private static func player(_ name: String) -> AVAudioPlayer? {
+        let url = URL(fileURLWithPath: "/System/Library/Sounds/\(name).aiff")
+        let p = try? AVAudioPlayer(contentsOf: url)
+        p?.volume = 0.25
+        p?.prepareToPlay()
+        return p
+    }
+    private func play(_ p: AVAudioPlayer?) {
+        guard prefs.sounds, let p else { return }
+        soundQueue.async { p.currentTime = 0; p.play() }
+    }
     private var permissionTimer: Timer?
     private var coldMicStop: DispatchWorkItem?
 
@@ -80,7 +94,8 @@ final class Controller: ObservableObject {
     func boot() {
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
                                                           reason: "Hold-to-talk must respond instantly")
-        for s in [startSound, stopSound] { s?.volume = 0; s?.play(); s?.stop(); s?.volume = 0.25 }  // load + decode now
+        // Keep the sound output awake-ish: a silent play now means the first real one doesn't pay to open it.
+        soundQueue.async { [startSound] in startSound?.volume = 0; startSound?.play(); startSound?.stop(); startSound?.volume = 0.25 }
         audio.onSamples = { [weak self] s in self?.recorder.feed(s) }
         audio.onError = { [weak self] m in mlog("audio error: \(m)"); DispatchQueue.main.async { self?.lastError = m } }
         mlog("boot root=\(Paths.root.path) ax=\(AXIsProcessTrusted())")
@@ -258,7 +273,7 @@ final class Controller: ObservableObject {
         engines.prime(engineID)
         phase = .recording
         overlay.set(.listening)
-        if prefs.sounds { startSound?.stop(); startSound?.play() }
+        play(startSound)
         if engines.state(engineID) != .ready { engines.start(engineID) }
 
         // Read the cursor context now, off the main thread, so release costs nothing.
@@ -285,7 +300,7 @@ final class Controller: ObservableObject {
         live.releasedAt = releasedAt
         overlay.model.partial = ""
         phase = .transcribing
-        if prefs.sounds { stopSound?.stop(); stopSound?.play() }
+        play(stopSound)
         let state = engines.state(live.engineID)
         overlay.set(state == .ready ? .transcribing : .loading(engineSpec(live.engineID).name))
 
