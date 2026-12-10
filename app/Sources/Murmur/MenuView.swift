@@ -85,9 +85,6 @@ struct MenuView: View {
                         KeyCap(prefs.hotkey, size: 10.5)
                         Text("to talk").font(.system(size: 12.5)).foregroundStyle(Theme.sub)
                     }
-                    if prefs.doubleTapLock {
-                        Text("Double-tap for hands-free · Esc cancels").font(.system(size: 11.5)).foregroundStyle(Theme.faint)
-                    }
                 }
                 if let last = history.entries.first {
                     HStack(alignment: .top, spacing: 10) {
