@@ -8,13 +8,14 @@ enum Theme {
     /// One knob for the whole window's type size.
     static let scale: CGFloat = 0.9
     // Throughline's "Claude" light theme: a pale page, one raised white panel, hairlines, near-black ink.
-    static let page = Color(red: 0.980, green: 0.980, blue: 0.980)      // #fafafa (sidebar sits on it)
+    static let page = Color(red: 0.945, green: 0.945, blue: 0.945)      // #f1f1f1: the floor the panel sits on
     static let panel = Color.white
     static let bg = Color.white                                         // page content inside the panel
-    static let field = Color(red: 0.945, green: 0.945, blue: 0.945)     // #f1f1f1 inputs, chips, wells
+    static let field = Color.white                                      // inputs and wells inside a tinted card
+    static let well = Color(red: 0.957, green: 0.957, blue: 0.957)      // #f4f4f4 inputs sitting directly on the panel
     static let sidebar = page
-    static let selected = Color(red: 0.910, green: 0.910, blue: 0.910)  // #e8e8e8
-    static let card = Color.white
+    static let selected = Color(red: 0.925, green: 0.925, blue: 0.925)  // #ececec
+    static let card = Color(red: 0.965, green: 0.965, blue: 0.965)      // #f6f6f6: rounded tinted blocks inside the panel
     static let line = Color(red: 0.898, green: 0.898, blue: 0.898)      // #e5e5e5
     static let shell = Color(red: 0.078, green: 0.078, blue: 0.078).opacity(0.16)
     static let ink = Color(red: 0.078, green: 0.078, blue: 0.078)       // #141414
@@ -36,7 +37,7 @@ enum Theme {
 
 struct Card<Content: View>: View {
     var padding: CGFloat = 24
-    var border: Color = Theme.line
+    var border: Color = .clear
     var borderWidth: CGFloat = 1
     var fill: Color = Theme.card
     @ViewBuilder let content: () -> Content
@@ -245,7 +246,8 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.panel)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.shell, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.black.opacity(0.07), lineWidth: 1))
+            .shadow(color: .black.opacity(0.06), radius: 12, y: 2)
             .padding(.vertical, 10).padding(.trailing, 10)
         }
         .background(Theme.page)
@@ -281,7 +283,8 @@ private struct Sidebar: View {
                     }
                     .foregroundStyle(on ? Theme.ink : Theme.sub)
                     .padding(.horizontal, 12).frame(height: 34)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Theme.selected : .clear))
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? Color.white : .clear)
+                        .shadow(color: .black.opacity(on ? 0.05 : 0), radius: 2, y: 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -711,7 +714,7 @@ struct HistoryPage: View {
                         TextField("Search what you said", text: $search).textFieldStyle(.plain).font(.system(size: 14.5 * Theme.scale))
                     }
                     .padding(.horizontal, 12).frame(height: 34)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.field))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.well))
                 }
                 .padding(.horizontal, 28).padding(.top, 46).padding(.bottom, 12)
                 ScrollView {
@@ -802,7 +805,7 @@ private struct HistoryListRow: View {
                 DeleteX(action: delete).opacity(hovering ? 1 : 0).padding(.top, 1)
             }
             .padding(.horizontal, 12).padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? Theme.selected : (hovering ? Theme.field.opacity(0.6) : .clear)))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? Theme.card : (hovering ? Theme.card.opacity(0.6) : .clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -867,8 +870,7 @@ struct HistoryDetail: View {
                                 compareRow(e)
                             }
                         }
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
                     }
                 }
             }
@@ -880,8 +882,7 @@ struct HistoryDetail: View {
     private func chip(_ s: String) -> some View {
         Text(s).font(.system(size: 12.5 * Theme.scale, weight: .medium)).foregroundStyle(Theme.sub)
             .padding(.horizontal, 10).frame(height: 26)
-            .background(Capsule().fill(Theme.field))
-            .overlay(Capsule().strokeBorder(Theme.line))
+            .background(Capsule().fill(Theme.well))
     }
 
     private func actionButton(_ title: String, _ icon: String, role: ButtonRole? = nil, _ action: @escaping () -> Void) -> some View {
@@ -1068,7 +1069,7 @@ struct StylePage: View {
                 ForEach(WritingStyle.allCases) { st in
                     let on = prefs.defaultStyle == st
                     Button { prefs.defaultStyle = st } label: {
-                    Card(padding: 20, fill: on ? Color(red: 0.969, green: 0.957, blue: 0.996) : Theme.card) {
+                    Card(padding: 20, fill: on ? Color(red: 0.937, green: 0.918, blue: 0.992) : Theme.card) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(st.label).font(Theme.h2).foregroundStyle(Theme.ink)
@@ -1292,7 +1293,7 @@ struct SettingsPage: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(4).background(Capsule().fill(Theme.field))
+                .padding(4).background(Capsule().fill(Theme.well))
                 switch tab {
                 case .general: general
                 case .microphone: microphone

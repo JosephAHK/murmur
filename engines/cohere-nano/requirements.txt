@@ -1,4 +1,4 @@
-mlx-audio @ git+https://github.com/Blaizzy/mlx-audio.git@c69a7fcefa35b98f1fe891edddfc124e02afeb91
+mlx-audio==0.6.10
 mlx==0.32.5
 numpy==2.5.5
 huggingface-hub==2.6.0

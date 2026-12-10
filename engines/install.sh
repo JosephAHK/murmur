@@ -27,8 +27,33 @@ echo "STEP Installing packages"
 export HF_HOME="$ROOT/models/hf" HF_HUB_DISABLE_TELEMETRY=1
 while read -r repo; do
   [ -n "$repo" ] || continue
-  echo "STEP Downloading $repo"
-  .venv/bin/python -I -c 'import sys; from huggingface_hub import snapshot_download as s; s(sys.argv[1])' "$repo"
+  .venv/bin/python -I - "$repo" <<'PY'
+import os, sys, threading, time
+from huggingface_hub import HfApi, snapshot_download
+repo = sys.argv[1]
+try:
+    info = HfApi().model_info(repo, files_metadata=True)
+    total = sum((f.size or 0) for f in info.siblings)
+except Exception:
+    total = 0
+done = threading.Event()
+def work():
+    try: snapshot_download(repo)
+    finally: done.set()
+threading.Thread(target=work, daemon=True).start()
+cache = os.path.join(os.environ["HF_HOME"], "hub", "models--" + repo.replace("/", "--"))
+gb = lambda b: f"{b / 1e9:.1f} GB"
+while not done.wait(1):
+    have = 0
+    for root, _, files in os.walk(cache):
+        for f in files:
+            try: have += os.path.getsize(os.path.join(root, f))
+            except OSError: pass
+    if total:
+        print(f"STEP Downloading the model: {min(99, int(have * 100 / total))}% of {gb(total)}", flush=True)
+    else:
+        print(f"STEP Downloading the model: {gb(have)}", flush=True)
+PY
 done < models.txt
 touch .installed
 echo "STEP Done"

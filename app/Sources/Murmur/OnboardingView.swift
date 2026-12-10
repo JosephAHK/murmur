@@ -43,7 +43,7 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Done") { NSApp.keyWindow?.close() }
+                Button("Done") { NSApp.keyWindow?.close(); Windows.show(.home(.home)) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!(c.micAuthorized && c.axTrusted))
             }

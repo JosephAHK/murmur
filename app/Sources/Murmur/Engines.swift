@@ -47,12 +47,19 @@ enum Paths {
     }
 }
 
+/// MURMUR_PORT_OFFSET shifts every engine's port, so a test copy never collides with a running Murmur.
+let enginePortOffset = Int(ProcessInfo.processInfo.environment["MURMUR_PORT_OFFSET"] ?? "") ?? 0
+
 struct EngineSpec: Identifiable, Hashable {
     let id: String       // folder name under <root>/engines
     let name: String
     let detail: String
-    let port: Int
+    private let basePort: Int
+    var port: Int { basePort + enginePortOffset }
     let memoryGB: Double
+    init(id: String, name: String, detail: String, port: Int, memoryGB: Double) {
+        self.id = id; self.name = name; self.detail = detail; self.basePort = port; self.memoryGB = memoryGB
+    }
 }
 
 let allEngines: [EngineSpec] = [
@@ -216,6 +223,9 @@ final class EngineManager: ObservableObject {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [script.path]
+        var env = ProcessInfo.processInfo.environment
+        env["PORT"] = String(engineSpec(id).port)
+        p.environment = env
         p.standardOutput = log
         p.standardError = log
         p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.pollAll() } }
