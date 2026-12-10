@@ -1,0 +1,104 @@
+import Foundation
+
+/// Turns raw engine output into what gets inserted.
+enum TextPipeline {
+    static func process(_ raw: String, prefs: Prefs, context: CursorContext) -> String {
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return t }
+        if prefs.spokenCommands { t = spokenCommands(t) }
+        if prefs.removeFillers && !prefs.verbatim { t = removeFillers(t) }
+        t = applyReplacements(t, prefs.replacements)
+        t = tidy(t)
+        if prefs.smartSpacing { t = fitToCursor(t, context: context, protected: Set(prefs.replacements.map(\.to))) }
+        return t
+    }
+
+    static func regex(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: [.caseInsensitive]) }
+
+    static func replace(_ s: String, _ re: NSRegularExpression, _ template: String) -> String {
+        re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: template)
+    }
+
+    private static let newParagraph = regex(#",?\s*\bnew paragraph\b[,.;:!?]?\s*"#)
+    private static let newLine = regex(#",?\s*\bnew line\b[,.;:!?]?\s*"#)
+
+    static func spokenCommands(_ s: String) -> String {
+        var t = replace(s, newParagraph, "\n\n")
+        t = replace(t, newLine, "\n")
+        // Capitalize the first letter after each line break.
+        var out = ""
+        var cap = false
+        for ch in t {
+            if ch == "\n" { cap = true; out.append(ch); continue }
+            if cap, ch.isLetter { out.append(contentsOf: ch.uppercased()); cap = false; continue }
+            if !ch.isWhitespace { cap = false }
+            out.append(ch)
+        }
+        return out
+    }
+
+    private static let fillers = regex(#"(^|[\s,])(?:um+|uh+|uhm+|erm+|hmm+)(?=[\s,.!?]|$)[,]?"#)
+
+    static func removeFillers(_ s: String) -> String {
+        var t = replace(s, fillers, "$1")
+        // A sentence that started with a filler: re-capitalize.
+        t = t.replacingOccurrences(of: #"^[\s,]+"#, with: "", options: .regularExpression)
+        if let f = t.first, f.isLowercase, let r = s.first, r.isUppercase { t = f.uppercased() + t.dropFirst() }
+        return t
+    }
+
+    static func applyReplacements(_ s: String, _ reps: [Replacement]) -> String {
+        var t = s
+        for r in reps where !r.from.trimmingCharacters(in: .whitespaces).isEmpty {
+            let words = r.from.trimmingCharacters(in: .whitespaces).split(separator: " ").map { NSRegularExpression.escapedPattern(for: String($0)) }
+            let pattern = #"(?<![\w])"# + words.joined(separator: #"[\s\-]+"#) + #"(?![\w])"#
+            guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { continue }
+            t = re.stringByReplacingMatches(in: t, range: NSRange(t.startIndex..., in: t),
+                                            withTemplate: NSRegularExpression.escapedTemplate(for: r.to))
+        }
+        return t
+    }
+
+    static func tidy(_ s: String) -> String {
+        var t = s
+        t = t.replacingOccurrences(of: #"[ \t]{2,}"#, with: " ", options: .regularExpression)
+        t = t.replacingOccurrences(of: #" +([,.!?;:])"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"([,;:]){2,}"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #" *\n *"#, with: "\n", options: .regularExpression)
+        return t.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static let pronounI: Set<String> = ["I", "I'm", "I'll", "I've", "I'd", "I’m", "I’ll", "I’ve", "I’d"]
+
+    /// Leading space and first-letter case to fit the text at the cursor.
+    static func fitToCursor(_ s: String, context: CursorContext, protected: Set<String>) -> String {
+        guard let before = context.before else { return s }
+        var t = s
+        let prev = before.last
+        let trimmedBefore = before.trimmingCharacters(in: .whitespaces)
+        let atStart = before.isEmpty || prev == "\n" || trimmedBefore.isEmpty && before.contains("\n")
+        let afterSentence = trimmedBefore.last.map { ".!?".contains($0) } ?? true
+        let firstWord = String(t.prefix { !$0.isWhitespace && !",.!?;:".contains($0) })
+
+        if atStart || afterSentence {
+            if let f = t.first, f.isLowercase { t = f.uppercased() + t.dropFirst() }
+        } else if let p = trimmedBefore.last, p.isLetter || p.isNumber || ",;:-–—".contains(p) {
+            // Mid-sentence: drop the capital the model gave a sentence start, unless it's a name.
+            let restHasCaps = firstWord.dropFirst().contains { $0.isUppercase }
+            if let f = t.first, f.isUppercase, !pronounI.contains(firstWord), !restHasCaps, !protected.contains(firstWord) {
+                t = f.lowercased() + t.dropFirst()
+            }
+            // And the period it closed with, if the cursor is mid-text.
+            if let a = context.after, let ac = a.first, ac.isLetter || ac.isNumber, t.hasSuffix("."), !t.hasSuffix("..") {
+                t.removeLast()
+            }
+        }
+        if let p = prev, !p.isWhitespace, !"([{\"'“‘/@#".contains(p), let f = t.first, !",.!?;:)".contains(f) {
+            t = " " + t
+        }
+        if let a = context.after, let ac = a.first, !ac.isWhitespace, !",.!?;:)]}\"'”’".contains(ac) {
+            t += " "
+        }
+        return t
+    }
+}

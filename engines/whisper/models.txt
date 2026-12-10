@@ -1,0 +1,1 @@
+mlx-community/whisper-large-v3-turbo

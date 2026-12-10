@@ -1,0 +1,369 @@
+import AVFoundation
+import AppKit
+import ApplicationServices
+import Combine
+import ServiceManagement
+
+enum Phase: Equatable { case idle, recording, transcribing }
+
+/// Appends a line to <root>/logs/murmur.log (no transcript text, only events).
+func mlog(_ s: String) {
+    let line = "\(ISO8601DateFormatter().string(from: Date())) \(s)\n"
+    let url = Paths.logs.appendingPathComponent("murmur.log")
+    if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
+    else { try? Data(line.utf8).write(to: url) }
+}
+
+/// The dictation loop: hotkey → recorder (+ chunk pipeline) → engine → text pipeline → insert.
+final class Controller: ObservableObject {
+    static let shared = Controller()
+
+    let prefs = Prefs.shared
+    let engines = EngineManager()
+    let history = HistoryStore()
+    let overlay = OverlayController()
+    let audio = AudioCapture()
+    let recorder = Recorder()
+    let hotkey = HotkeyMonitor()
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var lastLatencyMs: Int?
+    @Published private(set) var lastText = ""
+    @Published private(set) var micAuthorized = false
+    @Published private(set) var axTrusted = false
+    @Published private(set) var micDeviceName = ""
+    @Published private(set) var lastError: String?
+
+    private var cancellables = Set<AnyCancellable>()
+    private var permissionTimer: Timer?
+    private var coldMicStop: DispatchWorkItem?
+
+    // Hotkey gesture state (main thread)
+    private var downAt: Date?
+    private var lastTapAt: Date?
+    private var lastTapHadSpeech = true
+    private var locked = false
+    private var ignoreNextUp = false
+
+    // Current utterance (main thread)
+    private var current: Live?
+    private final class Live {
+        let engineID: String
+        let pipeline: ChunkPipeline
+        let app: NSRunningApplication?
+        var context = CursorContext.unknown
+        var releasedAt: Date?
+        init(engineID: String, pipeline: ChunkPipeline, app: NSRunningApplication?) {
+            self.engineID = engineID; self.pipeline = pipeline; self.app = app
+        }
+    }
+
+    private init() {}
+
+    func setDemo(latency: Int, text: String) {
+        lastLatencyMs = latency
+        lastText = text
+        axTrusted = true
+        micAuthorized = true
+        micDeviceName = "MacBook Pro Microphone"
+    }
+
+    // MARK: lifecycle
+
+    func boot() {
+        audio.onSamples = { [weak self] s in self?.recorder.feed(s) }
+        audio.onError = { [weak self] m in mlog("audio error: \(m)"); DispatchQueue.main.async { self?.lastError = m } }
+        mlog("boot root=\(Paths.root.path) ax=\(AXIsProcessTrusted())")
+        recorder.onLevel = { [weak self] rms in DispatchQueue.main.async { self?.overlay.pushLevel(rms) } }
+        hotkey.onDown = { [weak self] in self?.hotkeyDown() }
+        hotkey.onUp = { [weak self] in self?.hotkeyUp() }
+        hotkey.onKeyDown = { [weak self] code in self?.otherKey(code) ?? false }
+        applyPrefs()
+
+        prefs.objectWillChange
+            .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
+            .sink { [weak self] in self?.applyPrefs() }
+            .store(in: &cancellables)
+        prefs.$engineID.removeDuplicates().dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] id in self?.switchEngine(to: id) }
+            .store(in: &cancellables)
+
+        refreshPermissions()
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.refreshPermissions() }
+        engines.start(prefs.engineID)
+        if prefs.keepAllWarm { for e in allEngines { engines.start(e.id) } }
+    }
+
+    func shutdown() {
+        engines.stopOwned()
+        audio.stop()
+    }
+
+    private var lastDeviceUID: String?
+    private var lastWarm: Bool?
+
+    private func applyPrefs() {
+        hotkey.choice = prefs.hotkey
+        let pre = prefs.preRollMs * Recorder.rate / 1000
+        let chunking = prefs.chunking
+        recorder.queue.async { self.recorder.preRollSamples = pre; self.recorder.chunking = chunking }
+        if lastDeviceUID != prefs.inputDeviceUID || lastWarm != prefs.warmMic {
+            lastDeviceUID = prefs.inputDeviceUID
+            lastWarm = prefs.warmMic
+            audio.deviceUID = prefs.inputDeviceUID
+            if micAuthorized {
+                if prefs.warmMic { audio.restart() } else if phase == .idle { audio.stop() }
+                micDeviceName = audio.activeDeviceName
+            }
+        }
+        if prefs.keepAllWarm { for e in allEngines where engines.state(e.id) == .offline { engines.start(e.id) } }
+    }
+
+    private func switchEngine(to id: String) {
+        engines.start(id)
+        guard !prefs.keepAllWarm else { return }
+        // Free the others once the new one is ready (keeps memory down on 16 GB).
+        Task {
+            _ = await engines.waitReady(id)
+            await MainActor.run {
+                for e in allEngines where e.id != id && self.prefs.engineID == id && self.current?.engineID != e.id {
+                    if self.engines.state(e.id) != .offline { self.engines.stop(e.id) }
+                }
+            }
+        }
+    }
+
+    func refreshPermissions() {
+        let ax = AXIsProcessTrusted()
+        if ax != axTrusted { axTrusted = ax; mlog("accessibility trusted=\(ax)") }
+        if ax, !hotkey.isInstalled { mlog("hotkey tap installed=\(hotkey.install()) key=\(prefs.hotkey.rawValue)") }
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        if mic != micAuthorized {
+            micAuthorized = mic
+            mlog("microphone authorized=\(mic)")
+            if mic, prefs.warmMic { audio.start(); micDeviceName = audio.activeDeviceName }
+        }
+    }
+
+    func requestMic() {
+        AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { self.refreshPermissions() } }
+    }
+
+    func requestAccessibility() {
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(opts)
+    }
+
+    var launchAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            do { if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
+            catch { lastError = "Launch at login: \(error.localizedDescription)" }
+            objectWillChange.send()
+        }
+    }
+
+    // MARK: hotkey gestures
+
+    private func hotkeyDown() {
+        mlog("hotkey down phase=\(phase) engine=\(prefs.engineID) state=\(engines.state(prefs.engineID).label)")
+        if locked {  // hands-free: next press stops
+            locked = false
+            ignoreNextUp = true
+            stopAndInsert()
+            return
+        }
+        guard phase != .recording else { return }
+        // Double-tap: a silent quick tap followed by another press = hands-free.
+        if prefs.doubleTapLock, let t = lastTapAt, Date().timeIntervalSince(t) < 0.45, !lastTapHadSpeech {
+            lastTapAt = nil
+            downAt = nil
+            startRecording()
+            locked = true
+            ignoreNextUp = true
+            overlay.model.locked = true
+            return
+        }
+        downAt = Date()
+        startRecording()
+    }
+
+    private func hotkeyUp() {
+        if ignoreNextUp { ignoreNextUp = false; return }
+        guard phase == .recording, let d = downAt else { return }
+        downAt = nil
+        // No minimum: a quick tap with a word in it ("yo") is transcribed like any other.
+        let quick = Date().timeIntervalSince(d) < 0.3
+        lastTapAt = quick ? Date() : nil
+        lastTapHadSpeech = true  // until the recorder says otherwise
+        stopAndInsert(quickTap: quick)
+    }
+
+    /// Other keys while recording. Returns true to swallow.
+    private func otherKey(_ code: Int64) -> Bool {
+        guard phase == .recording else { return false }
+        if code == 53 {  // Esc cancels
+            DispatchQueue.main.async { self.locked = false; self.cancel(message: "Cancelled") }
+            return true
+        }
+        // Holding the hotkey and pressing another key = a shortcut, not dictation.
+        if !locked { DispatchQueue.main.async { self.cancel(message: nil) } }
+        return false
+    }
+
+    // MARK: utterance
+
+    private func startRecording() {
+        guard micAuthorized else { overlay.set(.error("Microphone permission needed"), hideAfter: 2); requestMic(); return }
+        switch engines.state(prefs.engineID) {
+        case .notInstalled:
+            overlay.set(.error("Install \(engineSpec(prefs.engineID).name) from the menu bar first"), hideAfter: 2.5); return
+        case .installing(let s):
+            overlay.set(.message("Installing: \(s)"), hideAfter: 2); return
+        default: break
+        }
+        coldMicStop?.cancel()
+        if !audio.isRunning { audio.start(); micDeviceName = audio.activeDeviceName }
+        if prefs.sounds { NSSound(named: "Tink")?.playSoftly() }
+
+        let engineID = prefs.engineID
+        let lang = prefs.language, verbatim = prefs.verbatim, vocab = prefs.vocabulary
+        let isWhisper = engineID == "whisper"
+        let pipeline = ChunkPipeline { [engines] audio, previous in
+            // Whisper takes a prompt: vocabulary plus the text so far keeps names and style consistent.
+            let prompt = isWhisper ? (vocab + (previous.isEmpty ? "" : ". " + String(previous.suffix(400)))) : ""
+            return try await engines.transcribe(engineID, samples: audio, language: lang, verbatim: verbatim, prompt: prompt)
+        }
+        let live = Live(engineID: engineID, pipeline: pipeline, app: NSWorkspace.shared.frontmostApplication)
+        current = live
+        if prefs.showPartial {
+            pipeline.onPartial = { [weak self, weak live] text in
+                DispatchQueue.main.async { if let live, self?.current === live { self?.overlay.model.partial = text } }
+            }
+        }
+        recorder.begin { [weak pipeline] chunk in pipeline?.submit(chunk) }
+        phase = .recording
+        overlay.set(engines.state(engineID) == .ready ? .listening : .listening)
+        if engines.state(engineID) != .ready { engines.start(engineID) }
+
+        // Read the cursor context now, off the main thread, so release costs nothing.
+        DispatchQueue.global(qos: .userInitiated).async { [weak live] in
+            TextInserter.enableAX(for: live?.app)
+            let ctx = TextInserter.readContext()
+            DispatchQueue.main.async { live?.context = ctx }
+        }
+    }
+
+    private func cancel(message: String?) {
+        guard phase == .recording else { return }
+        recorder.cancel()
+        current = nil
+        phase = .idle
+        locked = false
+        overlay.set(message.map { .message($0) } ?? .hidden, hideAfter: message == nil ? nil : 0.8)
+        scheduleColdMicStop()
+    }
+
+    private func stopAndInsert(quickTap: Bool = false) {
+        guard phase == .recording, let live = current else { return }
+        let releasedAt = Date()
+        live.releasedAt = releasedAt
+        phase = .transcribing
+        if prefs.sounds { NSSound(named: "Pop")?.playSoftly() }
+        let state = engines.state(live.engineID)
+        overlay.set(state == .ready ? .transcribing : .loading(engineSpec(live.engineID).name))
+
+        recorder.end(tailMs: prefs.tailMs) { [weak self] ending in
+            guard let self else { return }
+            if quickTap { DispatchQueue.main.async { self.lastTapHadSpeech = ending.anySpeech } }
+            if ending.finalHasSpeech || (ending.anySpeech && live.pipeline.chunkCount == 0) {
+                live.pipeline.submit(ending.finalChunk)
+            }
+            Task {
+                let raw = await live.pipeline.finish()
+                await MainActor.run { self.finish(live, raw: raw, audio: ending.allAudio, anySpeech: ending.anySpeech) }
+            }
+        }
+    }
+
+    private func finish(_ live: Live, raw: String, audio: [Float], anySpeech: Bool) {
+        defer {
+            if current === live { current = nil; phase = .idle }
+            scheduleColdMicStop()
+        }
+        if let err = live.pipeline.error, raw.isEmpty {
+            overlay.set(.error(err), hideAfter: 3)
+            lastError = err
+            return
+        }
+        guard anySpeech, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            // A silent tap is likely the first half of a double-tap: stay quiet.
+            if lastTapAt != nil, !lastTapHadSpeech || !anySpeech { overlay.set(.hidden) }
+            else { overlay.set(.message("No speech heard"), hideAfter: 1.0) }
+            return
+        }
+        let text = TextPipeline.process(raw, prefs: prefs, context: live.context)
+        lastText = text
+        insertWhenKeyReleased(text) { [weak self] in
+            guard let self else { return }
+            let latency = Date().timeIntervalSince(live.releasedAt ?? Date()) * 1000
+            self.lastLatencyMs = Int(latency.rounded())
+            self.overlay.set(.done(Int(latency.rounded())), hideAfter: 0.9)
+            let entry = HistoryEntry(engineID: live.engineID, text: text, rawText: raw,
+                                     audioSeconds: Double(audio.count) / Double(Recorder.rate),
+                                     engineMs: live.pipeline.engineMs, latencyMs: latency,
+                                     chunks: live.pipeline.chunkCount, appName: live.app?.localizedName,
+                                     hasAudio: self.prefs.saveAudio)
+            self.history.add(entry, audio: self.prefs.saveAudio ? audio : nil)
+        }
+    }
+
+    /// Never paste while the hotkey (a modifier) is physically down: ⌥⌘V is not ⌘V.
+    private func insertWhenKeyReleased(_ text: String, deadline: Date = Date().addingTimeInterval(3), done: @escaping () -> Void) {
+        if hotkey.isDown && Date() < deadline {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { self.insertWhenKeyReleased(text, deadline: deadline, done: done) }
+            return
+        }
+        TextInserter.insert(text, method: prefs.insertMethod, restoreClipboard: prefs.restoreClipboard)
+        done()
+    }
+
+    private func scheduleColdMicStop() {
+        guard !prefs.warmMic else { return }
+        coldMicStop?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.phase == .idle, !self.prefs.warmMic else { return }
+            self.audio.stop()
+        }
+        coldMicStop = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
+    }
+
+    // MARK: re-transcribe / compare (History window)
+
+    /// Runs a saved clip through one engine (whole clip, no chunking). Starts the engine if needed
+    /// and, unless it's the active one or "keep all warm" is on, stops it afterwards.
+    func retranscribe(_ entry: HistoryEntry, engine id: String) async -> (String, Double)? {
+        guard let audio = history.loadAudio(entry.id) else { return nil }
+        let wasUp = engines.state(id) == .ready || engines.state(id) == .starting
+        defer {
+            if !wasUp, id != prefs.engineID, !prefs.keepAllWarm {
+                DispatchQueue.main.async { self.engines.stop(id) }
+            }
+        }
+        guard await engines.waitReady(id) else { return nil }
+        let isWhisper = id == "whisper"
+        guard let r = try? await engines.transcribe(id, samples: audio, language: prefs.language, verbatim: prefs.verbatim,
+                                                    prompt: isWhisper ? prefs.vocabulary : "") else { return nil }
+        let text = TextPipeline.process(r.text, prefs: prefs, context: .unknown)
+        return (text, r.engineMs)
+    }
+}
+
+extension NSSound {
+    func playSoftly() {
+        volume = 0.25
+        play()
+    }
+}

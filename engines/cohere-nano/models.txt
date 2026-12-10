@@ -1,0 +1,1 @@
+mlx-community/cohere-transcribe-2.0-nano-bf16

@@ -1,0 +1,12 @@
+.venv/
+models/
+logs/
+history/
+app/.build/
+app/build/
+bench/*.aiff
+bench/*.f32
+__pycache__/
+dist/
+.DS_Store
+**/.installed

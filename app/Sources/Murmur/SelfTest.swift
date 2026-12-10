@@ -1,0 +1,83 @@
+import Foundation
+
+/// `Murmur.app/Contents/MacOS/Murmur --selftest [engine ...]`
+/// 1. Text pipeline cases.  2. Real-time replay of a long clip through the recorder and
+/// chunk pipeline, measuring release → final text with and without pause chunking.
+enum SelfTest {
+    static func run(_ args: [String]) async -> Int32 {
+        var failures = 0
+        func check(_ name: String, _ got: String, _ want: String) {
+            if got == want { print("  ok   \(name)") } else { failures += 1; print("  FAIL \(name)\n       got:  \(got.debugDescription)\n       want: \(want.debugDescription)") }
+        }
+        let p = Prefs.shared
+        print("Text pipeline")
+        let ctx = { (b: String?, a: String?) in CursorContext(before: b, after: a) }
+        check("replacement", TextPipeline.process("I pushed the fix to git hub.", prefs: p, context: .unknown), "I pushed the fix to GitHub.")
+        check("filler", TextPipeline.process("Um, so I think, uh, we ship it.", prefs: p, context: .unknown), "So I think, we ship it.")
+        check("new line", TextPipeline.process("Hi Sam. New line. Thanks.", prefs: p, context: .unknown), "Hi Sam.\nThanks.")
+        check("mid-sentence", TextPipeline.process("And then we ship it.", prefs: p, context: ctx("ent", "")), " and then we ship it.")
+        check("mid-sentence keeps I", TextPipeline.process("I think so.", prefs: p, context: ctx("and", "")), " I think so.")
+        check("after sentence", TextPipeline.process("then it works.", prefs: p, context: ctx("ne.", "")), " Then it works.")
+        check("empty field", TextPipeline.process("hello there.", prefs: p, context: ctx("", "")), "Hello there.")
+        check("before word", TextPipeline.process("Really.", prefs: p, context: ctx("is ", "g")), "really ")
+        check("after space", TextPipeline.process("Sure.", prefs: p, context: ctx("ok ", "")), "sure.")
+        check("unknown ctx untouched", TextPipeline.process("Sure thing.", prefs: p, context: .unknown), "Sure thing.")
+
+        let engines = EngineManager()
+        let wanted = args.isEmpty ? allEngines.map(\.id) : args
+        let root = Paths.bench
+        var clip: [Float] = []
+        for name in ["long", "medium", "long"] {
+            let f = root.appendingPathComponent("\(name).f32")
+            if !FileManager.default.fileExists(atPath: f.path) {
+                let sh = Process()
+                sh.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
+                sh.arguments = ["-loglevel", "error", "-y", "-i", root.appendingPathComponent("\(name).aiff").path, "-ar", "16000", "-ac", "1", "-f", "f32le", f.path]
+                try? sh.run(); sh.waitUntilExit()
+            }
+            guard let d = try? Data(contentsOf: f) else { print("missing \(f.path); run bench.py once"); return 1 }
+            clip += d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+            clip += [Float](repeating: 0, count: 8000)  // 0.5 s pause between takes
+        }
+        print(String(format: "\nReplay: %.1f s of speech at real-time speed", Double(clip.count) / 16000))
+
+        for id in wanted {
+            print("\n\(engineSpec(id).name)")
+            await MainActor.run { engines.start(id) }
+            guard await engines.waitReady(id) else { print("  not ready"); failures += 1; continue }
+            for chunking in [true, false] {
+                let rec = Recorder()
+                rec.preRollSamples = 0
+                rec.chunking = chunking
+                let pipe = ChunkPipeline { audio, _ in
+                    try await engines.transcribe(id, samples: audio, language: "en", verbatim: false, prompt: "")
+                }
+                rec.begin { pipe.submit($0) }
+                // Feed 10 ms at a time on a real-time clock.
+                let t0 = Date()
+                var i = 0
+                while i < clip.count {
+                    let n = min(160, clip.count - i)
+                    rec.feed(Array(clip[i..<(i + n)]))
+                    i += n
+                    let due = t0.addingTimeInterval(Double(i) / 16000)
+                    let wait = due.timeIntervalSinceNow
+                    if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
+                }
+                let released = Date()
+                let text: String = await withCheckedContinuation { cont in
+                    rec.end(tailMs: 0) { ending in
+                        if ending.finalHasSpeech || pipe.chunkCount == 0 { pipe.submit(ending.finalChunk) }
+                        Task { cont.resume(returning: await pipe.finish()) }
+                    }
+                }
+                let ms = Date().timeIntervalSince(released) * 1000
+                print(String(format: "  chunking %@  release → text %6.0f ms  (%d chunks)  %@…", chunking ? "on " : "off", ms, pipe.chunkCount, String(text.prefix(70))))
+                if let e = pipe.error { print("  error: \(e)"); failures += 1 }
+            }
+            await MainActor.run { engines.stop(id) }
+        }
+        print(failures == 0 ? "\nALL PASSED" : "\n\(failures) FAILED")
+        return failures == 0 ? 0 : 1
+    }
+}

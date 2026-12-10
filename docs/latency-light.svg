@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 432" width="880" height="432" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Release to text latency per model">
+<rect width="880" height="432" rx="14" fill="#ffffff"/>
+<text x="28" y="40" font-size="20" font-weight="700" fill="#191919">Release → text, in milliseconds</text>
+<text x="28" y="64" font-size="13" fill="#666666">Lower is better. Apple M5, 16 GB, one model loaded. Long dictation uses pause-chunking.</text>
+<rect x="28" y="84" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="46" y="95" font-size="13" fill="#191919">1.7 s phrase</text>
+<rect x="168" y="84" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="186" y="95" font-size="13" fill="#191919">50 s dictation</text>
+<line x1="230.0" y1="116" x2="230.0" y2="396" stroke="#e6e6e6" stroke-width="1"/>
+<text x="230.0" y="416" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<line x1="326.7" y1="116" x2="326.7" y2="396" stroke="#e6e6e6" stroke-width="1"/>
+<text x="326.7" y="416" font-size="11" fill="#666666" text-anchor="middle">100</text>
+<line x1="423.3" y1="116" x2="423.3" y2="396" stroke="#e6e6e6" stroke-width="1"/>
+<text x="423.3" y="416" font-size="11" fill="#666666" text-anchor="middle">200</text>
+<line x1="520.0" y1="116" x2="520.0" y2="396" stroke="#e6e6e6" stroke-width="1"/>
+<text x="520.0" y="416" font-size="11" fill="#666666" text-anchor="middle">300</text>
+<line x1="616.7" y1="116" x2="616.7" y2="396" stroke="#e6e6e6" stroke-width="1"/>
+<text x="616.7" y="416" font-size="11" fill="#666666" text-anchor="middle">400</text>
+<line x1="713.3" y1="116" x2="713.3" y2="396" stroke="#e6e6e6" stroke-width="1"/>
+<text x="713.3" y="416" font-size="11" fill="#666666" text-anchor="middle">500</text>
+<line x1="810.0" y1="116" x2="810.0" y2="396" stroke="#e6e6e6" stroke-width="1"/>
+<text x="810.0" y="416" font-size="11" fill="#666666" text-anchor="middle">600</text>
+<text x="216" y="146" font-size="14" fill="#191919" text-anchor="end">Cohere Transcribe 2 Nano</text>
+<path d="M230,124 h33.7 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-33.7 z" fill="#257de0"><title>Cohere Transcribe 2 Nano, 1.7 s phrase: 39 ms</title></path>
+<text x="275.7" y="138" font-size="12" font-weight="600" fill="#191919">39 ms</text>
+<path d="M230,144 h103.3 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-103.3 z" fill="#f47230"><title>Cohere Transcribe 2 Nano, 50 s dictation: 111 ms</title></path>
+<text x="345.3" y="158" font-size="12" font-weight="600" fill="#191919">111 ms</text>
+<text x="216" y="212" font-size="14" fill="#191919" text-anchor="end">NVIDIA Parakeet TDT v2</text>
+<path d="M230,190 h39.5 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-39.5 z" fill="#257de0"><title>NVIDIA Parakeet TDT v2, 1.7 s phrase: 45 ms</title></path>
+<text x="281.5" y="204" font-size="12" font-weight="600" fill="#191919">45 ms</text>
+<path d="M230,210 h93.6 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-93.6 z" fill="#f47230"><title>NVIDIA Parakeet TDT v2, 50 s dictation: 101 ms</title></path>
+<text x="335.6" y="224" font-size="12" font-weight="600" fill="#191919">101 ms</text>
+<text x="216" y="278" font-size="14" fill="#191919" text-anchor="end">Cohere Transcribe 2</text>
+<path d="M230,256 h88.8 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-88.8 z" fill="#257de0"><title>Cohere Transcribe 2, 1.7 s phrase: 96 ms</title></path>
+<text x="330.8" y="270" font-size="12" font-weight="600" fill="#191919">96 ms</text>
+<path d="M230,276 h171.9 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-171.9 z" fill="#f47230"><title>Cohere Transcribe 2, 50 s dictation: 182 ms</title></path>
+<text x="413.9" y="290" font-size="12" font-weight="600" fill="#191919">182 ms</text>
+<text x="216" y="344" font-size="14" fill="#191919" text-anchor="end">Whisper large-v3-turbo</text>
+<path d="M230,322 h369.1 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-369.1 z" fill="#257de0"><title>Whisper large-v3-turbo, 1.7 s phrase: 386 ms</title></path>
+<text x="611.1" y="336" font-size="12" font-weight="600" fill="#191919">386 ms</text>
+<path d="M230,342 h482.2 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-482.2 z" fill="#f47230"><title>Whisper large-v3-turbo, 50 s dictation: 503 ms</title></path>
+<text x="724.2" y="356" font-size="12" font-weight="600" fill="#191919">503 ms</text>
+<line x1="230" y1="116" x2="230" y2="396" stroke="#666666" stroke-width="1"/>
+</svg>
