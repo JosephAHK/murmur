@@ -1,10 +1,11 @@
 import Foundation
 
 enum HotkeyChoice: String, CaseIterable, Identifiable {
-    case rightOption, rightCommand, rightControl, fn, controlOption
+    case commandShift, rightOption, rightCommand, rightControl, fn, controlOption
     var id: String { rawValue }
     var label: String {
         switch self {
+        case .commandShift: return "Command + Shift ⌘⇧"
         case .rightOption: return "Right Option ⌥"
         case .rightCommand: return "Right Command ⌘"
         case .rightControl: return "Right Control ⌃"

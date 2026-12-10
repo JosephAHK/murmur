@@ -24,7 +24,7 @@ struct GeneralTab: View {
                     ForEach(HotkeyChoice.allCases) { Text($0.label).tag($0) }
                 }
                 Toggle("Double-tap to lock (hands-free); press again to stop", isOn: $prefs.doubleTapLock)
-                Text("Esc cancels. Pressing another key while holding cancels too, so ⌥-shortcuts still work. If you pick Fn, set System Settings › Keyboard › “Press 🌐 key to” to “Do Nothing”. If another dictation app is running, give it a different key.")
+                Text("Esc cancels. Pressing another key while holding cancels too, so shortcuts like ⌘⇧4 or ⌥E still work. If you pick Fn, set System Settings › Keyboard › “Press 🌐 key to” to “Do Nothing”. If another dictation app is running, give it a different key.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Model") {

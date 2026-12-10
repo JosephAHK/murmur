@@ -64,6 +64,9 @@ final class HotkeyMonitor {
         case .rightCommand: return code == 54 ? raw & 0x10 != 0 : nil
         case .rightControl: return code == 62 ? raw & 0x2000 != 0 : nil
         case .fn: return (code == 63 || code == 179) ? flags.contains(.maskSecondaryFn) : nil
+        case .commandShift:
+            return flags.contains(.maskCommand) && flags.contains(.maskShift)
+                && !flags.contains(.maskControl) && !flags.contains(.maskAlternate)
         case .controlOption:
             return flags.contains(.maskControl) && flags.contains(.maskAlternate)
                 && !flags.contains(.maskCommand) && !flags.contains(.maskShift)
