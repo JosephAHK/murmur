@@ -8,7 +8,7 @@ enum Theme {
     /// One knob for the whole window's type size.
     static let scale: CGFloat = 0.9
     // Throughline's "Claude" light theme: a pale page, one raised white panel, hairlines, near-black ink.
-    static let page = Color(red: 0.957, green: 0.957, blue: 0.957)      // #f4f4f4: Throughline's --page, the floor the panel sits on
+    static let page = Color(red: 0.980, green: 0.980, blue: 0.980)      // #fafafa: Throughline's sidebar colour; the panel sits on it
     static let panel = Color.white
     static let bg = Color.white                                         // page content inside the panel
     static let field = Color.white                                      // inputs and wells inside a tinted card
@@ -245,8 +245,8 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.panel)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.black.opacity(0.07), lineWidth: 1))
-            .shadow(color: .black.opacity(0.06), radius: 12, y: 2)
+            // Throughline's --line-shell: the text colour at 22%, so the panel is defined by its hairline
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.ink.opacity(0.22), lineWidth: 1))
             .padding(.vertical, 10).padding(.trailing, 10)
         }
         .background(Theme.page)
