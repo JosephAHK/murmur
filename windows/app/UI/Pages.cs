@@ -163,9 +163,9 @@ public sealed class HomePage : IPage
     UIElement GettingStarted(string practiceText)
     {
         var g = new Grid { Margin = new Thickness(0, 0, 0, 28) };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(320) });
 
         _practice = new TextBox { Text = practiceText, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 150, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(12, 10, 12, 10), FontSize = 15 };
         Placeholder(_practice, $"Click here, hold {_c.Prefs.Hotkey.Label} and talk");
@@ -176,7 +176,7 @@ public sealed class HomePage : IPage
         var st = _c.Engines.State(engine.Id);
         var steps = new (string Text, bool Done, Action Go)[]
         {
-            ("Allow the microphone", _c.MicAuthorized && _c.Audio.IsRunning, () => Controller.OpenMicPrivacySettings()),
+            ("Allow the microphone", _c.MicAuthorized && _c.Audio.IsRunning, () => Shell.Current.ShowWelcome()),
             (st.Status == EngineStatus.Ready ? $"{engine.Name} is ready" : $"Install {engine.Name}", st.Status == EngineStatus.Ready, () => _w.Navigate(NavPage.Models)),
             ("Dictate your first sentence", _c.History.Entries.Count > 0, () => _practice?.Focus()),
             ("Add names you use", _c.Prefs.Vocabulary.Trim().Length > 0, () => _w.Navigate(NavPage.Dictionary)),
@@ -515,7 +515,7 @@ public sealed class HistoryPage : IPage
     public HistoryPage(Controller c)
     {
         _c = c;
-        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(420) });
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ListWidth), MinWidth = 300 });
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         _root.ColumnDefinitions.Add(new ColumnDefinition());
 
@@ -538,9 +538,18 @@ public sealed class HistoryPage : IPage
         left.Children.Add(searchWrap);
         left.Children.Add(new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(-12, 0, -12, 0), Padding = new Thickness(0, 0, 4, 0) });
         _root.Children.Add(left);
-        var sep = new Border { Background = Theme.B("Line") };
+        // Drag the divider to resize the list, as on the Mac; the width is remembered.
+        var sep = new GridSplitter
+        {
+            Width = 9, Margin = new Thickness(-4, 0, -4, 0), HorizontalAlignment = HorizontalAlignment.Center, ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+            Background = Brushes.Transparent, Cursor = Cursors.SizeWE, ShowsPreview = false,
+            Template = SplitterTemplate(),
+        };
+        sep.DragCompleted += (_, _) => ListWidth = _root.ColumnDefinitions[0].ActualWidth;
         Grid.SetColumn(sep, 1);
+        Panel.SetZIndex(sep, 10);
         _root.Children.Add(sep);
+        _root.SizeChanged += (_, _) => _root.ColumnDefinitions[0].MaxWidth = Math.Max(300, _root.ActualWidth - 380);
         var right = new ScrollViewer { Content = _detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetColumn(right, 2);
         _root.Children.Add(right);
@@ -637,7 +646,7 @@ public sealed class HistoryPage : IPage
             _detail.Content = none;
             return;
         }
-        var p = new StackPanel { Margin = new Thickness(46, 48, 46, 40), MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
+        var p = new StackPanel { Margin = new Thickness(48, 48, 48, 40) };
         var icon = AppIcons.For(e.AppPath, e.AppName, 18);
         icon.VerticalAlignment = VerticalAlignment.Center;
         p.Children.Add(Kit.Row(8, icon, T($"{e.AppName ?? "Unknown"} · {e.Date:dddd, MMMM d} at {e.Date:t}", size: 12.5, color: Theme.B("Sub"))));
@@ -712,6 +721,37 @@ public sealed class HistoryPage : IPage
             _bench[id] = r is { } x ? (x.Text, x.Ms, false, false) : (null, null, false, true);
             BuildDetail();
         }
+    }
+
+    static double ListWidth
+    {
+        get => double.TryParse(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Murmur", "HistoryListWidth", null) as string,
+                               NumberStyles.Float, CultureInfo.InvariantCulture, out var w) ? Math.Max(300, w) : 420;
+        set => Microsoft.Win32.Registry.SetValue(@"HKEY_CURRENT_USER\Software\Murmur", "HistoryListWidth", value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// A hairline that shows an accent grip while you hover or drag it.
+    static ControlTemplate SplitterTemplate()
+    {
+        var t = new ControlTemplate(typeof(GridSplitter));
+        var root = new FrameworkElementFactory(typeof(Grid));
+        root.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+        var line = new FrameworkElementFactory(typeof(Border));
+        line.SetValue(FrameworkElement.WidthProperty, 1.0);
+        line.SetValue(Border.BackgroundProperty, Theme.B("Line"));
+        root.AppendChild(line);
+        var grip = new FrameworkElementFactory(typeof(Border)) { Name = "grip" };
+        grip.SetValue(FrameworkElement.WidthProperty, 5.0);
+        grip.SetValue(FrameworkElement.HeightProperty, 40.0);
+        grip.SetValue(Border.CornerRadiusProperty, new CornerRadius(2.5));
+        grip.SetValue(Border.BackgroundProperty, Theme.B("Accent"));
+        grip.SetValue(UIElement.OpacityProperty, 0.0);
+        root.AppendChild(grip);
+        t.VisualTree = root;
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(UIElement.OpacityProperty, 1.0, "grip"));
+        t.Triggers.Add(hover);
+        return t;
     }
 
     static ControlTemplate PlainTextBox()

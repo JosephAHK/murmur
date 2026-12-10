@@ -236,17 +236,13 @@ public static class Kit
 
     public static ScrollViewer Page(string title, string? subtitle, UIElement body)
     {
-        var col = new StackPanel { Margin = new Thickness(46, 44, 46, 40), MaxWidth = 860, HorizontalAlignment = HorizontalAlignment.Left };
+        // Like the Mac pages: content fills the panel at any width, 48 pt from the sides.
+        var col = new StackPanel { Margin = new Thickness(48, 46, 48, 40) };
         col.Children.Add(T(title, "Title"));
         if (subtitle != null) { var s = T(subtitle, "Meta", size: 13.5); s.Margin = new Thickness(0, 8, 0, 0); col.Children.Add(s); }
         if (body is FrameworkElement fe) fe.Margin = new Thickness(0, 26, 0, 0);
         col.Children.Add(body);
-        // Fill the width up to 860, left-aligned, like the Mac pages.
-        col.HorizontalAlignment = HorizontalAlignment.Stretch;
-        col.MaxWidth = double.PositiveInfinity;
         var g = new Grid();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = 860 + 92 });
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.Children.Add(col);
         return new ScrollViewer { Content = g, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Tag = col };
     }

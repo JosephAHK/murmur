@@ -160,7 +160,7 @@ public sealed class SettingsPage : IPage
             tabs.Children.Add(rb);
         }
         var seg = new Border { Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xEE)), CornerRadius = new CornerRadius(19), Padding = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Left, Child = tabs, Margin = new Thickness(0, 0, 0, 26) };
-        var body = new StackPanel { Width = 724, HorizontalAlignment = HorizontalAlignment.Left };
+        var body = new StackPanel();
         body.Children.Add(seg);
         switch (_tab)
         {
@@ -200,7 +200,7 @@ public sealed class SettingsPage : IPage
                     Combo(new[] { ("Paste", InsertMethod.Paste), ("Type keystrokes", InsertMethod.Type) }, () => p.InsertMethod, v => { p.InsertMethod = v; Build(); })),
             Setting("Put my clipboard back after pasting", null, Switch(nameof(Prefs.RestoreClipboard))),
             Setting("Show words as I talk", null, Switch(nameof(Prefs.ShowPartial))),
-            Setting("Sounds", null, Switch(nameof(Prefs.Sounds)))));
+            Setting("Sounds", "A soft tap when recording starts and a pop when it stops.", Row(10, Link("Preview", Sounds.Preview), Switch(nameof(Prefs.Sounds))))));
         var wpm = Combo(new[] { 25, 30, 35, 40, 50, 60, 70, 80, 100 }.Select(v => ($"{v} words per minute", v)), () => p.TypingWPM, v => p.TypingWPM = v, 200);
         body.Children.Add(Group("Startup",
             Setting("Open at login", null, Switch(() => _c.LaunchAtLogin, v => _c.LaunchAtLogin = v)),

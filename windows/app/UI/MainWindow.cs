@@ -18,6 +18,21 @@ public sealed class MainWindow : Window
     readonly Dictionary<NavPage, RadioButton> _nav = new();
     readonly StackPanel _hold = new() { Orientation = Orientation.Horizontal };
     readonly TextBlock _status = new();
+    readonly Button _setup = new() { Style = Theme.S("LinkButton"), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed,
+        Content = Row(6, Icon("\uE814", 13, new SolidColorBrush(Color.FromRgb(0xEA, 0x86, 0x0C))),
+                         T("Finish setup", size: 13, weight: FontWeights.SemiBold, color: new SolidColorBrush(Color.FromRgb(0xEA, 0x86, 0x0C)))) };
+
+    /// A footer row you can click: hand cursor, a faint highlight on hover, and a tooltip.
+    static Border Clickable(FrameworkElement content, string tip, Action go)
+    {
+        var b = new Border { Child = content, Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(-6, 0, 0, 4), CornerRadius = new CornerRadius(7),
+                             Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = tip };
+        content.Margin = new Thickness(0);
+        b.MouseEnter += (_, _) => b.Background = new SolidColorBrush(Color.FromRgb(0xEF, 0xEF, 0xEF));
+        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+        b.MouseLeftButtonUp += (_, _) => go();
+        return b;
+    }
     readonly System.Windows.Shapes.Ellipse _dot = new() { Width = 7, Height = 7, Margin = new Thickness(0, 1, 7, 0), VerticalAlignment = VerticalAlignment.Center };
     IPage? _page;
     public NavPage Current { get; private set; } = NavPage.Home;
@@ -33,7 +48,7 @@ public sealed class MainWindow : Window
     {
         _c = c;
         Title = "Murmur";
-        Width = 1080; Height = 760; MinWidth = 820; MinHeight = 560;
+        Width = 1180; Height = 800; MinWidth = 1080; MinHeight = 700;  // the Mac window's minimum
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Theme.B("Page");
         Icon = new BitmapImage(new Uri("pack://application:,,,/Murmur;component/Assets/Murmur.png"));
@@ -59,8 +74,12 @@ public sealed class MainWindow : Window
         var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
         statusRow.Children.Add(_dot);
         statusRow.Children.Add(_status);
-        foot.Children.Add(statusRow);
-        foot.Children.Add(_hold);
+        // Like the Mac sidebar: the model opens Models, "Hold … to talk" opens Settings.
+        _setup.Margin = new Thickness(0, 0, 0, 10);
+        _setup.Click += (_, _) => Shell.Current.ShowWelcome();
+        foot.Children.Add(_setup);
+        foot.Children.Add(Clickable(statusRow, "Models", () => Navigate(NavPage.Models)));
+        foot.Children.Add(Clickable(_hold, "Change shortcut", () => Navigate(NavPage.Settings)));
         DockPanel.SetDock(foot, Dock.Bottom);
         side.Children.Add(foot);
 
@@ -109,6 +128,7 @@ public sealed class MainWindow : Window
         var to = T("to talk", size: 12, color: Theme.B("Sub"));
         to.VerticalAlignment = VerticalAlignment.Center;
         _hold.Children.Add(to);
+        _setup.Visibility = _c.MicAuthorized ? Visibility.Collapsed : Visibility.Visible;
         var e = EngineSpec.Get(_c.Prefs.EngineID);
         var st = _c.Engines.State(e.Id);
         _status.Text = st.Status == EngineStatus.Ready ? e.Name : $"{e.Name} · {st.Label}";
