@@ -212,6 +212,8 @@ final class Controller: ObservableObject {
             return
         }
         downAt = Date()
+        locked = false
+        ignoreNextUp = false
         startRecording()
     }
 

@@ -51,6 +51,7 @@ final class OverlayController {
     func set(_ s: OverlayState, hideAfter: TimeInterval? = nil) {
         hideWork?.cancel()
         if s == .listening {
+            model.locked = false          // every new dictation starts unlocked; a double-tap sets it after
             model.partial = ""
             model.levels = Array(repeating: 0, count: model.levels.count)
             peak = 0.02
