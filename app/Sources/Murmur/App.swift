@@ -28,6 +28,7 @@ struct MurmurApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         let args = CommandLine.arguments
+        if args.contains("--bench-text") { SelfTest.benchText(); exit(0) }
         if let i = args.firstIndex(of: "--render-assets"), i + 1 < args.count {
             MainActor.assumeIsolated { RenderAssets.run(args[i + 1]) }
             exit(0)

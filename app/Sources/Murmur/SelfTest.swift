@@ -4,6 +4,34 @@ import Foundation
 /// 1. Text pipeline cases.  2. Real-time replay of a long clip through the recorder and
 /// chunk pipeline, measuring release → final text with and without pause chunking.
 enum SelfTest {
+    /// `Murmur --bench-text`: cost of each text-cleanup step, per dictation, on real sentences.
+    static func benchText() {
+        let p = Prefs.shared
+        let samples = [
+            "Okay, battle test it, make sure it works.",
+            "The flyout menu, when you tap on it, like in the top bar of Mac, it looks like very debuggish. It doesn't look very friendly.",
+            "Um, so I think, uh, we ship it. New line. Thanks, git hub team.",
+        ]
+        let ctx = CursorContext(before: "ent", after: "")
+        let n = 20_000
+        func time(_ name: String, _ f: (String) -> String) {
+            var sink = 0
+            let t0 = DispatchTime.now().uptimeNanoseconds
+            for i in 0..<n { sink &+= f(samples[i % samples.count]).count }
+            let us = Double(DispatchTime.now().uptimeNanoseconds - t0) / Double(n) / 1000
+            print(String(format: "  %-26@ %7.1f µs  (%.4f ms)", name as NSString, us, us / 1000) + (sink == -1 ? "" : ""))
+        }
+        print("Text cleanup, average per dictation (\(n) runs):")
+        time("spoken commands") { TextPipeline.spokenCommands($0) }
+        time("remove um / uh") { TextPipeline.removeFillers($0) }
+        time("fewer commas") { TextPipeline.fewerCommas($0) }
+        time("replacements (\(p.replacements.count))") { TextPipeline.applyReplacements($0, p.replacements) }
+        time("snippet check (\(p.snippets.count))") { TextPipeline.snippet(for: $0, in: p.snippets)?.text ?? $0 }
+        time("style (casual)") { TextPipeline.applyStyle($0, .casual, protected: []) }
+        time("fit to cursor") { TextPipeline.fitToCursor($0, context: ctx, protected: []) }
+        time("whole pipeline") { TextPipeline.process($0, prefs: p, context: ctx) }
+    }
+
     static func run(_ args: [String]) async -> Int32 {
         var failures = 0
         func check(_ name: String, _ got: String, _ want: String) {
