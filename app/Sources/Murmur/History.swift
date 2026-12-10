@@ -161,13 +161,29 @@ final class HistoryStore: ObservableObject {
     // MARK: playback
 
     private var sound: NSSound?
+    private lazy var soundDelegate = SoundDone { [weak self] in DispatchQueue.main.async { self?.playingID = nil } }
+    /// The entry whose recording is playing right now, if any.
+    @Published private(set) var playingID: UUID?
 
     func play(_ id: UUID) {
         guard let samples = loadAudio(id) else { return }
         let wav = Self.wav(samples)
         sound?.stop()
         sound = NSSound(data: wav)
-        sound?.play()
+        sound?.delegate = soundDelegate
+        playingID = sound?.play() == true ? id : nil
+    }
+
+    func stopPlayback() {
+        sound?.stop()
+        sound = nil
+        playingID = nil
+    }
+
+    private final class SoundDone: NSObject, NSSoundDelegate {
+        let done: () -> Void
+        init(_ done: @escaping () -> Void) { self.done = done }
+        func sound(_ sound: NSSound, didFinishPlaying flag: Bool) { done() }
     }
 
     static func wav(_ s: [Float], rate: Int = 16000) -> Data {

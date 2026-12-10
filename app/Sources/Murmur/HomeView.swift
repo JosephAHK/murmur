@@ -839,7 +839,11 @@ struct HistoryDetail: View {
                         NSPasteboard.general.setString(entry.text, forType: .string)
                         copied = true
                     }
-                    actionButton("Play", "play.fill") { history.play(entry.id) }.disabled(!entry.hasAudio)
+                    if history.playingID == entry.id {
+                        actionButton("Stop", "stop.fill") { history.stopPlayback() }
+                    } else {
+                        actionButton("Play", "play.fill") { history.play(entry.id) }.disabled(!entry.hasAudio)
+                    }
                     Spacer()
                     actionButton("Delete", "trash", role: .destructive) { history.delete(entry.id) }
                 }
