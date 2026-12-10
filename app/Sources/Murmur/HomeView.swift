@@ -305,9 +305,9 @@ private struct Sidebar: View {
             Button { nav.page = .models } label: {
                 HStack(spacing: 7) {
                     StateDot(state: st)
-                    Text(e.name).font(.system(size: 13 * Theme.scale, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(e.name).font(.system(size: 13 * Theme.scale, weight: .medium)).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 10 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.faint)
                 }
                 .contentShape(Rectangle())
             }
@@ -1226,7 +1226,7 @@ struct DropdownField<V: Hashable>: View {
         } label: {
             HStack(spacing: 8) {
                 Text(options.first { $0.1 == selection }?.0 ?? "—")
-                    .font(.system(size: 13.5 * Theme.scale)).foregroundStyle(Theme.ink).lineLimit(1)
+                    .font(.system(size: 13.5 * Theme.scale)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.sub)
             }
@@ -1239,7 +1239,7 @@ struct DropdownField<V: Hashable>: View {
 }
 
 /// Every value control in Settings shares one width so their edges line up.
-let settingsControlWidth: CGFloat = 220
+let settingsControlWidth: CGFloat = 240
 
 struct SettingRow<Control: View>: View {
     let title: String
