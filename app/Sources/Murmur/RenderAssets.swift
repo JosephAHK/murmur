@@ -21,7 +21,7 @@ import SwiftUI
         let env = { (v: AnyView) in
             AnyView(v.environmentObject(c).environmentObject(c.prefs).environmentObject(c.engines).environmentObject(c.history))
         }
-        snapshot(env(AnyView(FakeWindow(title: nil, width: 360) { MenuView() })), to: out.appendingPathComponent("menu.png"))
+        snapshot(env(AnyView(MenuView().clipShape(RoundedRectangle(cornerRadius: 14)).padding(20))), to: out.appendingPathComponent("menu.png"), light: true)
         snapshot(env(AnyView(FakeWindow(title: "Murmur Settings", width: 680) { SettingsShot(tab: 0) { GeneralTab() } })), to: out.appendingPathComponent("settings.png"))
         snapshot(env(AnyView(FakeWindow(title: "Murmur Settings", width: 680) { SettingsShot(tab: 3) { EnginesTab() } })), to: out.appendingPathComponent("settings-engines.png"))
         snapshot(env(AnyView(FakeWindow(title: "Murmur Settings", width: 680) { SettingsShot(tab: 2) { TextTab() } })), to: out.appendingPathComponent("settings-text.png"))
