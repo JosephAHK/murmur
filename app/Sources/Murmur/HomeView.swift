@@ -302,15 +302,26 @@ private struct Sidebar: View {
                 }
                 .buttonStyle(.plain).foregroundStyle(.orange)
             }
-            HStack(spacing: 7) {
-                StateDot(state: st)
-                Text(e.name).font(.system(size: 13 * Theme.scale, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+            Button { nav.page = .models } label: {
+                HStack(spacing: 7) {
+                    StateDot(state: st)
+                    Text(e.name).font(.system(size: 13 * Theme.scale, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.system(size: 10 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.faint)
+                }
+                .contentShape(Rectangle())
             }
-            HStack(spacing: 6) {
-                Text("Hold").font(.system(size: 13 * Theme.scale)).foregroundStyle(Theme.sub)
-                KeyCap(prefs.hotkey, size: 11)
-                Text("to talk").font(.system(size: 13 * Theme.scale)).foregroundStyle(Theme.sub)
+            .buttonStyle(.plain).help("Models")
+            Button { nav.page = .settings } label: {
+                HStack(spacing: 6) {
+                    Text("Hold").font(.system(size: 13 * Theme.scale)).foregroundStyle(Theme.sub)
+                    KeyCap(prefs.hotkey, size: 11)
+                    Text("to talk").font(.system(size: 13 * Theme.scale)).foregroundStyle(Theme.sub)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain).help("Change shortcut")
         }
         .padding(.horizontal, 12)
     }
