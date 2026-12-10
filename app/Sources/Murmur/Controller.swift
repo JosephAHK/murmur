@@ -242,7 +242,10 @@ final class Controller: ObservableObject {
         current = live
         if prefs.showPartial {
             pipeline.onPartial = { [weak self, weak live] text in
-                DispatchQueue.main.async { if let live, self?.current === live { self?.overlay.model.partial = text } }
+                // Live words are for long dictations while you're still talking; never flash them after release.
+                DispatchQueue.main.async {
+                    if let live, self?.current === live, live.releasedAt == nil { self?.overlay.model.partial = text }
+                }
             }
         }
         recorder.begin { [weak pipeline] chunk in pipeline?.submit(chunk) }
@@ -273,6 +276,7 @@ final class Controller: ObservableObject {
         guard phase == .recording, let live = current else { return }
         let releasedAt = Date()
         live.releasedAt = releasedAt
+        overlay.model.partial = ""
         phase = .transcribing
         if prefs.sounds { NSSound(named: "Pop")?.playSoftly() }
         let state = engines.state(live.engineID)

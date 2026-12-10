@@ -95,7 +95,7 @@ struct OverlayView: View {
     var body: some View {
         VStack(spacing: 8) {
             Spacer(minLength: 0)
-            if !model.partial.isEmpty, model.state == .listening || model.state == .transcribing {
+            if !model.partial.isEmpty, model.state == .listening {
                 Text(model.partial.count > 110 ? "…" + model.partial.suffix(110) : model.partial)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.92))
