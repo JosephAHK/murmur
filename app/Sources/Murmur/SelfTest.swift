@@ -11,6 +11,11 @@ enum SelfTest {
         }
         let p = Prefs.shared
         print("Text pipeline")
+        // Run against known settings, then put the user's back.
+        let saved = (p.replacements, p.defaultStyle, p.removeFillers, p.spokenCommands, p.smartSpacing, p.verbatim)
+        p.replacements = [Replacement(from: "git hub", to: "GitHub")]
+        p.defaultStyle = .standard; p.removeFillers = true; p.spokenCommands = true; p.smartSpacing = true; p.verbatim = false
+        defer { (p.replacements, p.defaultStyle, p.removeFillers, p.spokenCommands, p.smartSpacing, p.verbatim) = saved }
         let ctx = { (b: String?, a: String?) in CursorContext(before: b, after: a) }
         check("replacement", TextPipeline.process("I pushed the fix to git hub.", prefs: p, context: .unknown), "I pushed the fix to GitHub.")
         check("filler", TextPipeline.process("Um, so I think, uh, we ship it.", prefs: p, context: .unknown), "So I think, we ship it.")
@@ -37,7 +42,7 @@ enum SelfTest {
         p.appStyles = styles
 
         let engines = EngineManager()
-        let wanted = args.isEmpty ? allEngines.map(\.id) : args
+        let wanted = args.isEmpty ? allEngines.map(\.id) : args.filter { a in allEngines.contains { $0.id == a } }
         let root = Paths.bench
         var clip: [Float] = []
         for name in ["long", "medium", "long"] {
@@ -56,6 +61,11 @@ enum SelfTest {
 
         for id in wanted {
             print("\n\(engineSpec(id).name)")
+            let wasRunning: Bool = await withCheckedContinuation { cont in
+                var req = URLRequest(url: URL(string: "http://127.0.0.1:\(engineSpec(id).port)/health")!)
+                req.timeoutInterval = 1
+                URLSession.shared.dataTask(with: req) { d, _, _ in cont.resume(returning: d != nil) }.resume()
+            }
             await MainActor.run { engines.start(id) }
             guard await engines.waitReady(id) else { print("  not ready"); failures += 1; continue }
             for chunking in [true, false] {
@@ -88,7 +98,7 @@ enum SelfTest {
                 print(String(format: "  chunking %@  release → text %6.0f ms  (%d chunks)  %@…", chunking ? "on " : "off", ms, pipe.chunkCount, String(text.prefix(70))))
                 if let e = pipe.error { print("  error: \(e)"); failures += 1 }
             }
-            await MainActor.run { engines.stop(id) }
+            if !wasRunning { await MainActor.run { engines.stop(id) } }  // never stop a model the app is using
         }
         print(failures == 0 ? "\nALL PASSED" : "\n\(failures) FAILED")
         return failures == 0 ? 0 : 1
