@@ -86,6 +86,14 @@ struct MenuView: View {
                         Text("to talk").font(.system(size: 12.5)).foregroundStyle(Theme.sub)
                     }
                 }
+                if prefs.appStyles.contains(where: { $0.style == .prompt }) {
+                    HStack {
+                        Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent)
+                        Text("Prompt rewriting").font(.system(size: 12.5)).foregroundStyle(Theme.ink)
+                        Spacer()
+                        Toggle("", isOn: $prefs.promptEnabled).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                    }
+                }
                 if let last = history.entries.first {
                     HStack(alignment: .top, spacing: 10) {
                         AppIconView(bundleID: last.bundleID, name: last.appName, size: 18).padding(.top, 1)

@@ -130,6 +130,9 @@ struct AISettingsTab: View {
         }
         SettingsCard(title: "Where it's used") {
             let apps = prefs.appStyles.filter { $0.style == .prompt }
+            SettingRow(title: "Prompt rewriting", detail: "Turn off to type plain text everywhere. For one dictation, start with “plain”, or press Esc while it's writing.") {
+                Toggle("", isOn: $prefs.promptEnabled).labelsHidden().toggleStyle(.switch)
+            }
             ForEach(Array(apps.enumerated()), id: \.element.id) { _, a in
                 HStack(spacing: 12) {
                     AppIconView(bundleID: a.bundleID, name: a.appName, size: 24)

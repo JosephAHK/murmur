@@ -81,6 +81,21 @@ final class Controller: ObservableObject {
 
     private init() {}
 
+    /// A rewrite in flight: Esc types `plain` straight away instead of waiting for the prompt.
+    private var rewriting: (id: UUID, plain: () -> Void)?
+
+    /// "plain …", "literally …", "no prompt …": skip the rewrite for this one dictation.
+    static func plainPrefix(_ text: String) -> String? {
+        let lower = text.lowercased()
+        for p in ["no prompt", "plain", "literally", "literal"] where lower.hasPrefix(p) {
+            var rest = Substring(text.dropFirst(p.count))
+            while let f = rest.first, " ,.:;-".contains(f) { rest = rest.dropFirst() }   // only the separator after the word
+            guard !rest.isEmpty else { return nil }
+            return rest.prefix(1).uppercased() + rest.dropFirst()
+        }
+        return nil
+    }
+
     func setDemo(latency: Int, text: String) {
         lastLatencyMs = latency
         lastText = text
@@ -230,6 +245,11 @@ final class Controller: ObservableObject {
 
     /// Other keys while recording. Returns true to swallow.
     private func otherKey(_ code: Int64) -> Bool {
+        if code == 53, let r = rewriting {   // Esc during "Writing prompt": type the plain words now
+            rewriting = nil
+            DispatchQueue.main.async { r.plain() }
+            return true
+        }
         guard phase == .recording else { return false }
         if code == 53 {  // Esc cancels
             DispatchQueue.main.async { self.locked = false; self.cancel(message: "Cancelled") }
@@ -348,11 +368,21 @@ final class Controller: ObservableObject {
             return
         }
         let cleaned = TextPipeline.process(raw, prefs: prefs, context: live.context, bundleID: live.app?.bundleIdentifier)
-        let wantsPrompt = TextPipeline.style(for: live.app?.bundleIdentifier, prefs: prefs) == .prompt
+        let wantsPrompt = prefs.promptEnabled && TextPipeline.style(for: live.app?.bundleIdentifier, prefs: prefs) == .prompt
+        if wantsPrompt, let plain = Self.plainPrefix(cleaned) {   // "plain, …": this one stays as spoken
+            deliver(plain, raw: raw, audio: audio, live: live, note: nil)
+            return
+        }
         let longEnough = cleaned.split(separator: " ").count >= 6   // "yes", "continue" stay as they are
         if wantsPrompt, longEnough, AIRewriter.shared.isReady, TextPipeline.snippet(for: raw, in: prefs.snippets) == nil {
             overlay.set(.rewriting)
             let started = Date()
+            let id = UUID()
+            let plainText = cleaned
+            rewriting = (id, { [weak self] in
+                mlog("rewrite skipped with Esc")
+                self?.deliver(plainText, raw: raw, audio: audio, live: live, note: nil)
+            })
             Task {
                 let result: (String, String?)
                 do { result = (try await AIRewriter.shared.rewrite(cleaned), nil) }
@@ -362,7 +392,11 @@ final class Controller: ObservableObject {
                 }
                 mlog(String(format: "rewrite %@ in %.0f ms (%d → %d chars)", result.1 == nil ? "ok" : "fell back",
                             Date().timeIntervalSince(started) * 1000, cleaned.count, result.0.count))
-                await MainActor.run { self.deliver(result.0, raw: raw, audio: audio, live: live, note: result.1) }
+                await MainActor.run {
+                    guard self.rewriting?.id == id else { return }   // Esc already typed the plain words
+                    self.rewriting = nil
+                    self.deliver(result.0, raw: raw, audio: audio, live: live, note: result.1)
+                }
             }
             return
         }

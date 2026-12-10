@@ -97,6 +97,7 @@ final class Prefs: ObservableObject {
         didSet { d.set(try? JSONEncoder().encode(appStyles), forKey: "appStyles") }
     }
     @Published var defaultStyle: WritingStyle { didSet { d.set(defaultStyle.rawValue, forKey: "defaultStyle") } }
+    @Published var promptEnabled: Bool { didSet { d.set(promptEnabled, forKey: "promptEnabled") } }
     @Published var aiProvider: AIProvider { didSet { d.set(aiProvider.rawValue, forKey: "aiProvider") } }
     @Published var geminiModel: String { didSet { d.set(geminiModel, forKey: "geminiModel") } }
     @Published var claudeModel: String { didSet { d.set(claudeModel, forKey: "claudeModel") } }
@@ -115,7 +116,7 @@ final class Prefs: ObservableObject {
             "language": "en", "verbatim": false, "removeFillers": true, "fewerCommas": true, "smartSpacing": true,
             "spokenCommands": true, "insertMethod": InsertMethod.paste.rawValue, "restoreClipboard": true,
             "sounds": true, "keepAllWarm": false, "saveAudio": true, "showPartial": true,
-            "vocabulary": "", "typingWPM": 40, "openHomeAtLaunch": true,
+            "vocabulary": "", "typingWPM": 40, "promptEnabled": true, "openHomeAtLaunch": true,
         ])
         engineID = d.string(forKey: "engineID")!
         if let data = d.data(forKey: "hotkeySpec"), let h = try? JSONDecoder().decode(HotkeySpec.self, from: data) { hotkey = h }
@@ -140,6 +141,7 @@ final class Prefs: ObservableObject {
         showPartial = d.bool(forKey: "showPartial")
         vocabulary = d.string(forKey: "vocabulary")!
         typingWPM = d.integer(forKey: "typingWPM")
+        promptEnabled = d.bool(forKey: "promptEnabled")
         aiProvider = d.string(forKey: "aiProvider").flatMap(AIProvider.init(rawValue:)) ?? .gemini
         geminiModel = d.string(forKey: "geminiModel") ?? "gemini-2.5-flash"
         claudeModel = d.string(forKey: "claudeModel") ?? "claude-opus-5-5"
