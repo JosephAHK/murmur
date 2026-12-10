@@ -1072,32 +1072,168 @@ struct DictionaryPage: View {
 
 struct SnippetsPage: View {
     @EnvironmentObject var prefs: Prefs
+    @EnvironmentObject var history: HistoryStore
+    @State private var editing: Snippet?
+    @State private var isNew = false
+
+    /// How often each trigger was actually said (from History).
+    private var uses: [String: Int] {
+        var out: [String: Int] = [:]
+        let triggers = prefs.snippets.map { TextPipeline.normalize($0.trigger) }
+        for e in history.entries {
+            let n = TextPipeline.normalize(e.rawText)
+            for t in triggers where !t.isEmpty && (n == t || n == "insert " + t || n == "snippet " + t) { out[t, default: 0] += 1 }
+        }
+        return out
+    }
+
     var body: some View {
-        PageScroll(title: "Snippets", subtitle: "Say a phrase on its own, and Murmur types the saved text instead.") {
-            ForEach($prefs.snippets) { $s in
-                Card {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(spacing: 10) {
-                            Text("Say").font(.system(size: 14 * Theme.scale)).foregroundStyle(Theme.sub)
-                            TextField("", text: $s.trigger, prompt: Text("a trigger phrase"))
-                                .textFieldStyle(.plain).font(.system(size: 17 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.ink)
-                            Spacer()
-                            Button { prefs.snippets.removeAll { $0.id == s.id } } label: { Image(systemName: "trash").font(.system(size: 13 * Theme.scale)) }
-                                .buttonStyle(.plain).foregroundStyle(Theme.faint)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack(alignment: .top) {
+                    PageHeader(title: "Snippets", subtitle: "Say a phrase on its own and Murmur types the saved text instead.")
+                    Spacer()
+                    Button { isNew = true; editing = Snippet(trigger: "", text: "") } label: {
+                        Label("New snippet", systemImage: "plus").font(.system(size: 13.5 * Theme.scale, weight: .semibold))
+                            .padding(.horizontal, 14).frame(height: 34)
+                            .background(Capsule().fill(Theme.accent)).foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain).padding(.top, 6)
+                }
+                if prefs.snippets.isEmpty {
+                    emptyState
+                } else {
+                    let u = uses
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
+                        ForEach(prefs.snippets) { sn in
+                            SnippetCard(snippet: sn, uses: u[TextPipeline.normalize(sn.trigger)] ?? 0) { isNew = false; editing = sn }
                         }
-                        TextField("", text: $s.text, prompt: Text("The text to insert"), axis: .vertical)
-                            .textFieldStyle(.plain).font(.system(size: 14.5 * Theme.scale)).lineLimit(3...12).padding(12)
-                            .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.field))
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
                     }
                 }
             }
-            Button { prefs.snippets.append(Snippet(trigger: "", text: "")) } label: {
-                Label("New snippet", systemImage: "plus").font(.system(size: 14 * Theme.scale, weight: .semibold)).padding(.horizontal, 6)
-            }
-            .controlSize(.large).buttonStyle(.borderedProminent)
+            .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 40)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .sheet(item: $editing) { sn in
+            SnippetEditor(snippet: sn, isNew: isNew,
+                          taken: Set(prefs.snippets.filter { $0.id != sn.id }.map { TextPipeline.normalize($0.trigger) })) { result in
+                switch result {
+                case .save(let updated):
+                    if let i = prefs.snippets.firstIndex(where: { $0.id == updated.id }) { prefs.snippets[i] = updated }
+                    else { prefs.snippets.append(updated) }
+                case .delete:
+                    prefs.snippets.removeAll { $0.id == sn.id }
+                case .cancel: break
+                }
+                editing = nil
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        Card(padding: 32) {
+            VStack(alignment: .leading, spacing: 16) {
+                Image(systemName: "text.badge.plus").font(.system(size: 26 * Theme.scale)).foregroundStyle(Theme.accent)
+                SectionHeader(title: "Save the things you type over and over",
+                              detail: "A signature, your address, a meeting link, a prompt you reuse. Say its phrase and it's typed for you.")
+                HStack(spacing: 10) {
+                    ForEach(["my address", "meeting link", "sign off"], id: \.self) { ex in
+                        Button { isNew = true; editing = Snippet(trigger: ex, text: "") } label: {
+                            Text("“\(ex)”").font(.system(size: 13.5 * Theme.scale, weight: .medium)).padding(.horizontal, 12).frame(height: 32)
+                                .background(Capsule().fill(Theme.field))
+                        }
+                        .buttonStyle(.plain).foregroundStyle(Theme.ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct SnippetCard: View {
+    let snippet: Snippet
+    let uses: Int
+    let open: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: "waveform").font(.system(size: 12 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.accent)
+                        .frame(width: 28, height: 28).background(Circle().fill(Theme.accentSoft))
+                    Text(snippet.trigger.isEmpty ? "No phrase yet" : "“\(snippet.trigger)”")
+                        .font(.system(size: 16 * Theme.scale, weight: .semibold)).foregroundStyle(snippet.trigger.isEmpty ? Theme.faint : Theme.ink)
+                        .lineLimit(1)
+                    Spacer()
+                    Image(systemName: "pencil").font(.system(size: 12 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.sub)
+                        .opacity(hover ? 1 : 0)
+                }
+                Text(snippet.text.isEmpty ? "Empty" : snippet.text)
+                    .font(.system(size: 13.5 * Theme.scale)).foregroundStyle(snippet.text.isEmpty ? Theme.faint : Theme.sub)
+                    .lineLimit(3).lineSpacing(2).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .topLeading)
+                Text(uses == 0 ? "Not used yet · \(snippet.text.count) characters" : "Used \(uses) time\(uses == 1 ? "" : "s") · \(snippet.text.count) characters")
+                    .font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hover ? Theme.selected.opacity(0.7) : Theme.card))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusEffectDisabled()
+        .onHover { hover = $0 }
+    }
+}
+
+private struct SnippetEditor: View {
+    enum Result { case save(Snippet), delete, cancel }
+    @State var snippet: Snippet
+    let isNew: Bool
+    let taken: Set<String>
+    let done: (Result) -> Void
+
+    private var clash: Bool { taken.contains(TextPipeline.normalize(snippet.trigger)) }
+    private var valid: Bool { !TextPipeline.normalize(snippet.trigger).isEmpty && !snippet.text.isEmpty && !clash }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(isNew ? "New snippet" : "Edit snippet").font(.system(size: 20 * Theme.scale, weight: .semibold, design: .serif)).foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("When I say").font(.system(size: 12.5 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.sub)
+                TextField("", text: $snippet.trigger, prompt: Text("e.g. meeting link"))
+                    .textFieldStyle(.plain).font(.system(size: 16 * Theme.scale, weight: .medium))
+                    .padding(.horizontal, 12).frame(height: 40)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Theme.well))
+                Text(clash ? "Another snippet already uses this phrase." : "Say it on its own, or as “insert …”.")
+                    .font(.system(size: 12 * Theme.scale)).foregroundStyle(clash ? .orange : Theme.faint)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Murmur types").font(.system(size: 12.5 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.sub)
+                    Spacer()
+                    Text("\(snippet.text.count) characters").font(.system(size: 12 * Theme.scale)).foregroundStyle(Theme.faint)
+                }
+                TextEditor(text: $snippet.text)
+                    .font(.system(size: 14.5 * Theme.scale)).scrollContentBackground(.hidden).scrollIndicators(.never)
+                    .padding(10).frame(height: 220)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.well))
+            }
+            HStack {
+                if !isNew {
+                    Button("Delete", role: .destructive) { done(.delete) }.controlSize(.large)
+                }
+                Spacer()
+                Button("Cancel") { done(.cancel) }.controlSize(.large).keyboardShortcut(.cancelAction)
+                Button("Save") { done(.save(snippet)) }.controlSize(.large).buttonStyle(.borderedProminent)
+                    .disabled(!valid).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(28)
+        .frame(width: 560)
+        .background(Color.white)
+        .environment(\.colorScheme, .light)
+        .tint(Theme.accent)
     }
 }
 
