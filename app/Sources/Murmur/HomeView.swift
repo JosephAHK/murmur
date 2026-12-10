@@ -8,14 +8,14 @@ enum Theme {
     /// One knob for the whole window's type size.
     static let scale: CGFloat = 0.9
     // Throughline's "Claude" light theme: a pale page, one raised white panel, hairlines, near-black ink.
-    static let page = Color(red: 0.945, green: 0.945, blue: 0.945)      // #f1f1f1: the floor the panel sits on
+    static let page = Color(red: 0.957, green: 0.957, blue: 0.957)      // #f4f4f4: Throughline's --page, the floor the panel sits on
     static let panel = Color.white
     static let bg = Color.white                                         // page content inside the panel
     static let field = Color.white                                      // inputs and wells inside a tinted card
-    static let well = Color(red: 0.957, green: 0.957, blue: 0.957)      // #f4f4f4 inputs sitting directly on the panel
+    static let well = Color(red: 0.961, green: 0.961, blue: 0.961)      // #f5f5f5 inputs sitting directly on the panel
     static let sidebar = page
     static let selected = Color(red: 0.925, green: 0.925, blue: 0.925)  // #ececec
-    static let card = Color(red: 0.965, green: 0.965, blue: 0.965)      // #f6f6f6: rounded tinted blocks inside the panel
+    static let card = Color(red: 0.973, green: 0.973, blue: 0.973)      // #f8f8f8: rounded tinted blocks inside the panel
     static let line = Color(red: 0.898, green: 0.898, blue: 0.898)      // #e5e5e5
     static let shell = Color(red: 0.078, green: 0.078, blue: 0.078).opacity(0.16)
     static let ink = Color(red: 0.078, green: 0.078, blue: 0.078)       // #141414
@@ -100,7 +100,6 @@ struct KeyCap: View {
                     .padding(.horizontal, size * 0.55).frame(minWidth: size * 1.9, minHeight: size * 1.85)
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color.white))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black.opacity(0.14)))
-                    .shadow(color: .black.opacity(0.08), radius: 0, y: 1)
             }
         }
     }

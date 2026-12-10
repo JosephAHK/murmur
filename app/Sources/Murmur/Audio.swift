@@ -126,9 +126,11 @@ final class AudioCapture {
             onError?("Microphone failed to start: \(error.localizedDescription)")
             return
         }
+        startedFormat = (activeDeviceName, inFormat.sampleRate, inFormat.channelCount)
+        startedAt = Date()
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { [weak self] _ in self?.restart() }
+        ) { [weak self] _ in self?.configurationChanged() }
     }
 
     func stop() {
@@ -138,6 +140,22 @@ final class AudioCapture {
         configObserver = nil
         engine.stop()
         isRunning = false
+    }
+
+    private var startedFormat: (String, Double, AVAudioChannelCount)?
+    private var startedAt = Date.distantPast
+
+    /// macOS posts a configuration change whenever *any* app starts or stops using the mic, which can
+    /// ping-pong between apps. Restart only if our device or its format really changed, and not in a burst.
+    private func configurationChanged() {
+        guard Date().timeIntervalSince(startedAt) > 1.5 else { return }
+        let dev = deviceUID.isEmpty ? AudioDevices.defaultInput() : AudioDevices.device(uid: deviceUID)
+        let fmt = engine.inputNode.inputFormat(forBus: 0)
+        if let s = startedFormat, s.0 == (dev?.name ?? s.0), s.1 == fmt.sampleRate, s.2 == fmt.channelCount, engine.isRunning {
+            return
+        }
+        mlog("audio configuration changed (\(dev?.name ?? "?") \(fmt.sampleRate)Hz); restarting")
+        restart()
     }
 
     func restart() {
