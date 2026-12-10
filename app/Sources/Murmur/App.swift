@@ -97,8 +97,9 @@ enum Windows {
             host.sizingOptions = []   // the window keeps its size; pages never resize it (no jumping traffic lights)
             w.contentView = host
             // Resizable, but never below the size where the sidebar and pages still fit.
-            let minSize = NSSize(width: 960, height: 640)
+            let minSize = HomeWindowDelegate.minContent
             w.contentMinSize = minSize
+            w.minSize = w.frameRect(forContentRect: NSRect(origin: .zero, size: minSize)).size
             w.isReleasedWhenClosed = false
             w.setFrameAutosaveName("MurmurHome")
             if w.setFrameUsingName("MurmurHome") {
@@ -137,6 +138,14 @@ enum Windows {
 
 /// Home shows a Dock icon while open; closing it returns Murmur to the menu bar only.
 final class HomeWindowDelegate: NSObject, NSWindowDelegate {
+    static let minContent = NSSize(width: 960, height: 640)
+
+    /// Hard floor on live resizing (belt and braces: contentMinSize alone wasn't always honoured).
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        let minFrame = sender.frameRect(forContentRect: NSRect(origin: .zero, size: Self.minContent)).size
+        return NSSize(width: max(frameSize.width, minFrame.width), height: max(frameSize.height, minFrame.height))
+    }
+
     func windowWillClose(_ notification: Notification) {
         DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) }
     }

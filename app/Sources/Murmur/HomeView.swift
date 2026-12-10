@@ -716,7 +716,7 @@ struct HistoryPage: View {
                     .padding(.horizontal, 12).frame(height: 34)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Theme.well))
                 }
-                .padding(.horizontal, 28).padding(.top, 46).padding(.bottom, 12)
+                .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 12)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2, pinnedViews: []) {
                         if filtered.isEmpty {
@@ -729,14 +729,13 @@ struct HistoryPage: View {
                             ForEach(g.1) { e in listRow(e) }
                         }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 24)
+                    .padding(.leading, 36).padding(.trailing, 20).padding(.bottom, 24)
                 }
             }
             .frame(width: listWidth)
             .background(Theme.panel)
-            .overlay(alignment: .trailing) {
-                SplitHandle(width: $listWidth, range: 300...640)
-            }
+
+            SplitHandle(width: $listWidth, range: 300...640)
 
             Group {
                 if let id = selection, let e = history.entries.first(where: { $0.id == id }) {
@@ -780,23 +779,31 @@ struct SplitHandle: View {
     @State private var start: Double?
     @State private var hover = false
     var body: some View {
-        Rectangle().fill(hover || start != nil ? Theme.accent.opacity(0.5) : Theme.line)
-            .frame(width: hover || start != nil ? 2 : 1)
-            .frame(width: 10)
-            .contentShape(Rectangle())
-            .offset(x: 5)
-            .onHover { h in
-                hover = h
-                if h { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+        let active = hover || start != nil
+        Rectangle()
+            .fill(active ? Theme.accent.opacity(0.6) : Color.black.opacity(0.12))
+            .frame(width: 1)
+            .frame(maxHeight: .infinity)
+            .overlay {
+                Capsule().fill(active ? Theme.accent : Color.black.opacity(0.2)).frame(width: 4, height: 36)
             }
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { g in
-                        if start == nil { start = width }
-                        width = min(range.upperBound, max(range.lowerBound, (start ?? width) + g.translation.width))
+            .overlay {
+                // wider invisible grab area centred on the line
+                Color.clear.frame(width: 12).contentShape(Rectangle())
+                    .onHover { h in
+                        hover = h
+                        if h { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
                     }
-                    .onEnded { _ in start = nil }
-            )
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { g in
+                                if start == nil { start = width }
+                                width = min(range.upperBound, max(range.lowerBound, (start ?? width) + g.translation.width))
+                            }
+                            .onEnded { _ in start = nil }
+                    )
+            }
+            .zIndex(1)
     }
 }
 
