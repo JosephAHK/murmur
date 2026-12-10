@@ -1,24 +1,51 @@
 import Foundation
 
-enum HotkeyChoice: String, CaseIterable, Identifiable {
-    case commandShift, rightOption, rightCommand, rightControl, fn, controlOption
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .commandShift: return "Command + Shift ⌘⇧"
-        case .rightOption: return "Right Option ⌥"
-        case .rightCommand: return "Right Command ⌘"
-        case .rightControl: return "Right Control ⌃"
-        case .fn: return "Fn / Globe 🌐"
-        case .controlOption: return "Control + Option ⌃⌥"
-        }
-    }
-}
-
 enum InsertMethod: String, CaseIterable, Identifiable {
     case paste, type
     var id: String { rawValue }
     var label: String { self == .paste ? "Paste (fastest, works everywhere)" : "Type keystrokes (for fields that block paste)" }
+}
+
+struct Snippet: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var trigger: String
+    var text: String
+}
+
+enum WritingStyle: String, Codable, CaseIterable, Identifiable {
+    case standard, casual, formal, raw
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .standard: return "Standard"
+        case .casual: return "Casual"
+        case .formal: return "Formal"
+        case .raw: return "Raw"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .standard: return "Cleaned up, fitted to the cursor"
+        case .casual: return "lowercase start, no final period"
+        case .formal: return "Capitalized, always ends with punctuation"
+        case .raw: return "Exactly what the model wrote, for code and terminals"
+        }
+    }
+    var example: String {
+        switch self {
+        case .standard: return "Sounds good, see you at two."
+        case .casual: return "sounds good, see you at two"
+        case .formal: return "Sounds good. See you at two."
+        case .raw: return "um sounds good see you at two"
+        }
+    }
+}
+
+struct AppStyle: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var bundleID: String
+    var appName: String
+    var style: WritingStyle
 }
 
 struct Replacement: Codable, Identifiable, Hashable {
@@ -30,10 +57,17 @@ struct Replacement: Codable, Identifiable, Hashable {
 /// All user settings, persisted to UserDefaults on every change.
 final class Prefs: ObservableObject {
     static let shared = Prefs()
-    private let d = UserDefaults.standard
+    /// Demo renders (MURMUR_DEMO=1) use a throwaway store so they never touch real settings.
+    private let d: UserDefaults = {
+        guard ProcessInfo.processInfo.environment["MURMUR_DEMO"] != nil else { return .standard }
+        let name = "murmur.demo.\(getpid())"
+        let u = UserDefaults(suiteName: name)!
+        u.removePersistentDomain(forName: name)
+        return u
+    }()
 
     @Published var engineID: String { didSet { d.set(engineID, forKey: "engineID") } }
-    @Published var hotkey: HotkeyChoice { didSet { d.set(hotkey.rawValue, forKey: "hotkey") } }
+    @Published var hotkey: HotkeySpec { didSet { d.set(try? JSONEncoder().encode(hotkey), forKey: "hotkeySpec") } }
     @Published var doubleTapLock: Bool { didSet { d.set(doubleTapLock, forKey: "doubleTapLock") } }
     @Published var warmMic: Bool { didSet { d.set(warmMic, forKey: "warmMic") } }
     @Published var inputDeviceUID: String { didSet { d.set(inputDeviceUID, forKey: "inputDeviceUID") } }
@@ -52,21 +86,31 @@ final class Prefs: ObservableObject {
     @Published var saveAudio: Bool { didSet { d.set(saveAudio, forKey: "saveAudio") } }
     @Published var showPartial: Bool { didSet { d.set(showPartial, forKey: "showPartial") } }
     @Published var vocabulary: String { didSet { d.set(vocabulary, forKey: "vocabulary") } }
+    @Published var snippets: [Snippet] {
+        didSet { d.set(try? JSONEncoder().encode(snippets), forKey: "snippets") }
+    }
+    @Published var appStyles: [AppStyle] {
+        didSet { d.set(try? JSONEncoder().encode(appStyles), forKey: "appStyles") }
+    }
+    @Published var defaultStyle: WritingStyle { didSet { d.set(defaultStyle.rawValue, forKey: "defaultStyle") } }
+    @Published var typingWPM: Int { didSet { d.set(typingWPM, forKey: "typingWPM") } }
+    @Published var openHomeAtLaunch: Bool { didSet { d.set(openHomeAtLaunch, forKey: "openHomeAtLaunch") } }
     @Published var replacements: [Replacement] {
         didSet { d.set(try? JSONEncoder().encode(replacements), forKey: "replacements") }
     }
 
     private init() {
         d.register(defaults: [
-            "engineID": "cohere-nano", "hotkey": HotkeyChoice.rightOption.rawValue, "doubleTapLock": true,
+            "engineID": "cohere-nano", "doubleTapLock": true,
             "warmMic": true, "inputDeviceUID": "", "preRollMs": 300, "tailMs": 60, "chunking": true,
             "language": "en", "verbatim": false, "removeFillers": true, "smartSpacing": true,
             "spokenCommands": true, "insertMethod": InsertMethod.paste.rawValue, "restoreClipboard": true,
             "sounds": true, "keepAllWarm": false, "saveAudio": true, "showPartial": true,
-            "vocabulary": "",
+            "vocabulary": "", "typingWPM": 40, "openHomeAtLaunch": true,
         ])
         engineID = d.string(forKey: "engineID")!
-        hotkey = HotkeyChoice(rawValue: d.string(forKey: "hotkey")!) ?? .rightOption
+        if let data = d.data(forKey: "hotkeySpec"), let h = try? JSONDecoder().decode(HotkeySpec.self, from: data) { hotkey = h }
+        else { hotkey = d.string(forKey: "hotkey").flatMap(HotkeySpec.legacy) ?? .rightOption }
         doubleTapLock = d.bool(forKey: "doubleTapLock")
         warmMic = d.bool(forKey: "warmMic")
         inputDeviceUID = d.string(forKey: "inputDeviceUID")!
@@ -85,6 +129,18 @@ final class Prefs: ObservableObject {
         saveAudio = d.bool(forKey: "saveAudio")
         showPartial = d.bool(forKey: "showPartial")
         vocabulary = d.string(forKey: "vocabulary")!
+        typingWPM = d.integer(forKey: "typingWPM")
+        defaultStyle = d.string(forKey: "defaultStyle").flatMap(WritingStyle.init(rawValue:)) ?? .standard
+        openHomeAtLaunch = d.bool(forKey: "openHomeAtLaunch")
+        snippets = (d.data(forKey: "snippets")).flatMap { try? JSONDecoder().decode([Snippet].self, from: $0) } ?? [
+            Snippet(trigger: "my email signature", text: "Thanks,\nSam"),
+            Snippet(trigger: "meeting link", text: "https://meet.example.com/your-room"),
+        ]
+        appStyles = (d.data(forKey: "appStyles")).flatMap { try? JSONDecoder().decode([AppStyle].self, from: $0) } ?? [
+            AppStyle(bundleID: "com.tinyspeck.slackmacgap", appName: "Slack", style: .casual),
+            AppStyle(bundleID: "com.apple.mail", appName: "Mail", style: .formal),
+            AppStyle(bundleID: "com.apple.Terminal", appName: "Terminal", style: .raw),
+        ]
         if let data = d.data(forKey: "replacements"), let r = try? JSONDecoder().decode([Replacement].self, from: data) {
             replacements = r
         } else {

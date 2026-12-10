@@ -104,7 +104,7 @@ final class Controller: ObservableObject {
     private var lastWarm: Bool?
 
     private func applyPrefs() {
-        hotkey.choice = prefs.hotkey
+        hotkey.spec = prefs.hotkey
         let pre = prefs.preRollMs * Recorder.rate / 1000
         let chunking = prefs.chunking
         recorder.queue.async { self.recorder.preRollSamples = pre; self.recorder.chunking = chunking }
@@ -137,7 +137,7 @@ final class Controller: ObservableObject {
     func refreshPermissions() {
         let ax = AXIsProcessTrusted()
         if ax != axTrusted { axTrusted = ax; mlog("accessibility trusted=\(ax)") }
-        if ax, !hotkey.isInstalled { mlog("hotkey tap installed=\(hotkey.install()) key=\(prefs.hotkey.rawValue)") }
+        if ax, !hotkey.isInstalled { mlog("hotkey tap installed=\(hotkey.install()) key=\(prefs.hotkey.label)") }
         let mic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         if mic != micAuthorized {
             micAuthorized = mic
@@ -297,13 +297,20 @@ final class Controller: ObservableObject {
             lastError = err
             return
         }
+        // Whisper-family models invent these on silence or noise; drop them when the clip had little speech.
+        let hallucinations: Set<String> = ["thank you", "thanks for watching", "you", "bye", "thank you for watching", "so"]
+        if hallucinations.contains(TextPipeline.normalize(raw)), Double(audio.count) / Double(Recorder.rate) < 1.6, live.pipeline.chunkCount <= 1 {
+            mlog("dropped likely hallucination (\(raw.count) chars)")
+            overlay.set(.message("Didn't catch that"), hideAfter: 1.0)
+            return
+        }
         guard anySpeech, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             // A silent tap is likely the first half of a double-tap: stay quiet.
             if lastTapAt != nil, !lastTapHadSpeech || !anySpeech { overlay.set(.hidden) }
             else { overlay.set(.message("No speech heard"), hideAfter: 1.0) }
             return
         }
-        let text = TextPipeline.process(raw, prefs: prefs, context: live.context)
+        let text = TextPipeline.process(raw, prefs: prefs, context: live.context, bundleID: live.app?.bundleIdentifier)
         lastText = text
         insertWhenKeyReleased(text) { [weak self] in
             guard let self else { return }
@@ -314,7 +321,7 @@ final class Controller: ObservableObject {
                                      audioSeconds: Double(audio.count) / Double(Recorder.rate),
                                      engineMs: live.pipeline.engineMs, latencyMs: latency,
                                      chunks: live.pipeline.chunkCount, appName: live.app?.localizedName,
-                                     hasAudio: self.prefs.saveAudio)
+                                     hasAudio: self.prefs.saveAudio, bundleID: live.app?.bundleIdentifier)
             self.history.add(entry, audio: self.prefs.saveAudio ? audio : nil)
         }
     }

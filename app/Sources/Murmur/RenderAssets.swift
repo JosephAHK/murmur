@@ -26,6 +26,10 @@ import SwiftUI
         snapshot(env(AnyView(FakeWindow(title: "Murmur Settings", width: 680) { SettingsShot(tab: 2) { TextTab() } })), to: out.appendingPathComponent("settings-text.png"))
         snapshot(env(AnyView(FakeWindow(title: "Murmur History", width: 1040) { HistoryShot() })), to: out.appendingPathComponent("history.png"))
         snapshot(env(AnyView(FakeWindow(title: "Welcome to Murmur", width: 560) { OnboardingView() })), to: out.appendingPathComponent("onboarding.png"))
+        for (page, name) in [(HomePage.home, "home"), (.history, "home-history"), (.dictionary, "home-dictionary"), (.snippets, "home-snippets"), (.style, "home-style"), (.models, "home-models"), (.settings, "home-settings")] {
+            HomeNav.shared.page = page
+            snapshot(env(AnyView(HomeView().frame(width: 1180, height: 800))), to: out.appendingPathComponent("\(name).png"), light: true)
+        }
         print("rendered into \(out.path)")
     }
 
@@ -38,13 +42,13 @@ import SwiftUI
     }
 
     /// Real AppKit-backed controls (pickers, toggles, lists) only draw through a hosting view.
-    private static func snapshot(_ v: AnyView, to url: URL) {
-        let host = NSHostingView(rootView: v.environment(\.colorScheme, .dark))
-        host.appearance = NSAppearance(named: .darkAqua)
+    private static func snapshot(_ v: AnyView, to url: URL, light: Bool = false) {
+        let host = NSHostingView(rootView: v.environment(\.colorScheme, light ? .light : .dark))
+        host.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         let fit = host.fittingSize
         let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: fit),
                          styleMask: [.borderless], backing: .buffered, defer: false)
-        w.appearance = NSAppearance(named: .darkAqua)
+        w.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         w.isOpaque = false
         w.backgroundColor = .clear
         w.contentView = host
@@ -80,12 +84,33 @@ extension Controller {
             ("cohere-nano", "Thanks for the quick turnaround on this.", 61, 2.0, 1, "Mail"),
             ("cohere-nano", "Ship it.", 47, 0.9, 1, "Slack"),
         ]
-        var t = Date().addingTimeInterval(-3600)
-        for s in samples.reversed() {
-            t = t.addingTimeInterval(420)
-            history.addDemo(HistoryEntry(date: t, engineID: s.0, text: s.1, rawText: s.1, audioSeconds: s.3,
-                                         engineMs: s.2 * 0.7, latencyMs: s.2, chunks: s.4, appName: s.5, hasAudio: true))
+        let bundles = ["Mail": "com.apple.mail", "Slack": "com.tinyspeck.slackmacgap", "GitHub": "com.github.GitHubClient",
+                       "Notes": "com.apple.Notes", "Reminders": "com.apple.reminders", "Messages": "com.apple.MobileSMS", "Safari": "com.apple.Safari"]
+        let filler = ["Pushing the fix now, should be live in ten minutes.", "Can we move this to next week? I'm out Thursday.",
+                      "Added the screenshots to the doc, take a look when you can.", "Dinner at seven works for me.",
+                      "Remind me to call the bank about the transfer.", "Great work on the launch, the numbers look strong."]
+        let apps = ["Slack", "Mail", "Messages", "Notes", "Safari", "Slack"]
+        var rng = SystemRandomNumberGenerator()
+        let cal = Calendar.current
+        for dayBack in stride(from: 29, through: 1, by: -1) where dayBack % 6 != 3 {
+            let n = 2 + Int(UInt64.random(in: 0...5, using: &rng))
+            for k in 0..<n {
+                let base = cal.date(byAdding: .day, value: -dayBack, to: cal.startOfDay(for: Date()))!
+                let t = base.addingTimeInterval(Double(9 * 3600 + k * 2300))
+                let i = Int(UInt64.random(in: 0..<UInt64(filler.count), using: &rng))
+                let app = apps[(dayBack + k) % apps.count]
+                history.addDemo(HistoryEntry(date: t, engineID: k % 3 == 0 ? "parakeet" : "cohere-nano", text: filler[i], rawText: filler[i],
+                                             audioSeconds: Double(filler[i].split(separator: " ").count) / 2.6, engineMs: 50, latencyMs: Double(55 + (k * 13) % 60),
+                                             chunks: 1, appName: app, hasAudio: true, bundleID: bundles[app]))
+            }
         }
+        var t = cal.startOfDay(for: Date()).addingTimeInterval(9 * 3600)
+        for s in samples.reversed() {
+            t = t.addingTimeInterval(1500)
+            history.addDemo(HistoryEntry(date: t, engineID: s.0, text: s.1, rawText: s.1, audioSeconds: s.3,
+                                         engineMs: s.2 * 0.7, latencyMs: s.2, chunks: s.4, appName: s.5, hasAudio: true, bundleID: bundles[s.5]))
+        }
+        prefs.vocabulary = "Murmur, MLX, Parakeet, Sam"
         HistoryView.demoCompare = [
             "cohere-nano": ("Sounds good. I'll send the updated draft over before lunch.", 61),
             "parakeet": ("Sounds good. I'll send the updated draft over before lunch.", 74),

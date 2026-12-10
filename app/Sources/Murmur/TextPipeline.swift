@@ -2,15 +2,61 @@ import Foundation
 
 /// Turns raw engine output into what gets inserted.
 enum TextPipeline {
-    static func process(_ raw: String, prefs: Prefs, context: CursorContext) -> String {
+    static func normalize(_ s: String) -> String {
+        s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// A whole utterance that is a snippet trigger ("meeting link", "insert meeting link") becomes the snippet.
+    static func snippet(for raw: String, in snippets: [Snippet]) -> Snippet? {
+        let n = normalize(raw)
+        guard !n.isEmpty else { return nil }
+        return snippets.first { s in
+            let t = normalize(s.trigger)
+            return !t.isEmpty && (n == t || n == "insert " + t || n == "snippet " + t)
+        }
+    }
+
+    static func style(for bundleID: String?, prefs: Prefs) -> WritingStyle {
+        guard let b = bundleID else { return prefs.defaultStyle }
+        return prefs.appStyles.first { $0.bundleID == b }?.style ?? prefs.defaultStyle
+    }
+
+    static func process(_ raw: String, prefs: Prefs, context: CursorContext, bundleID: String? = nil) -> String {
         var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return t }
+        if let s = snippet(for: t, in: prefs.snippets) {
+            var out = s.text
+            if prefs.smartSpacing, let p = context.before?.last, !p.isWhitespace, !"([{\"'“‘/@#".contains(p) { out = " " + out }
+            return out
+        }
+        let style = style(for: bundleID, prefs: prefs)
+        if style == .raw { return t }
         if prefs.spokenCommands { t = spokenCommands(t) }
         if prefs.removeFillers && !prefs.verbatim { t = removeFillers(t) }
         t = applyReplacements(t, prefs.replacements)
         t = tidy(t)
+        t = applyStyle(t, style, protected: Set(prefs.replacements.map(\.to)))
         if prefs.smartSpacing { t = fitToCursor(t, context: context, protected: Set(prefs.replacements.map(\.to))) }
         return t
+    }
+
+    static func applyStyle(_ s: String, _ style: WritingStyle, protected: Set<String>) -> String {
+        var t = s
+        switch style {
+        case .standard, .raw:
+            return t
+        case .casual:
+            let first = String(t.prefix { !$0.isWhitespace && !",.!?;:".contains($0) })
+            if let f = t.first, f.isUppercase, !pronounI.contains(first), !first.dropFirst().contains(where: { $0.isUppercase }), !protected.contains(first) {
+                t = f.lowercased() + t.dropFirst()
+            }
+            if t.hasSuffix("."), !t.hasSuffix("..") { t.removeLast() }
+            return t
+        case .formal:
+            if let f = t.first, f.isLowercase { t = f.uppercased() + t.dropFirst() }
+            if let l = t.last, l.isLetter || l.isNumber { t += "." }
+            return t
+        }
     }
 
     static func regex(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: [.caseInsensitive]) }

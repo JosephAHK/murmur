@@ -43,10 +43,8 @@ struct MenuView: View {
             HStack {
                 Text("Hotkey").font(.callout)
                 Spacer()
-                Picker("", selection: $prefs.hotkey) {
-                    ForEach(HotkeyChoice.allCases) { Text($0.label).tag($0) }
-                }
-                .labelsHidden().frame(width: 190)
+                Text(prefs.hotkey.label).font(.callout.weight(.medium))
+                Button("Change…") { Windows.show(.home(.settings)) }.buttonStyle(.borderless)
             }
             if !c.lastText.isEmpty {
                 Divider()
@@ -57,6 +55,12 @@ struct MenuView: View {
                 Text(err).font(.caption).foregroundStyle(.red).lineLimit(3)
             }
             Divider()
+            Button {
+                Windows.show(.home(.home))
+            } label: {
+                Label("Open Murmur", systemImage: "house").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
             HStack {
                 Button("History & Compare") { Windows.show(.history) }
                 Button("Settings…") { Windows.show(.settings) }

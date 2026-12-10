@@ -44,7 +44,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         c.boot()
         if !AXIsProcessTrusted() || AVAuthorization.mic != .authorized {
             Windows.show(.onboarding)
+        } else if c.prefs.openHomeAtLaunch {
+            Windows.show(.home(.home))
         }
+    }
+
+    /// Clicking the Dock icon (shown while Home is open) brings Home back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Windows.show(.home(HomeNav.shared.page))
+        return true
     }
 
     func applicationWillTerminate(_ n: Notification) {
@@ -59,19 +67,44 @@ enum AVAuthorization {
 
 /// Plain NSWindows hosting SwiftUI: reliable in a menu-bar-only (LSUIElement) app.
 enum Windows {
-    enum Kind { case settings, history, onboarding }
+    enum Kind { case settings, history, onboarding, home(HomePage) }
     private static var open: [String: NSWindow] = [:]
+    private static let homeDelegate = HomeWindowDelegate()
 
     static func show(_ kind: Kind) {
         let c = Controller.shared
         let key: String, title: String, size: NSSize, view: AnyView
         switch kind {
         case .settings:
-            key = "settings"; title = "Murmur Settings"; size = NSSize(width: 680, height: 560)
-            view = AnyView(SettingsView())
+            show(.home(.settings)); return
         case .history:
-            key = "history"; title = "Murmur History"; size = NSSize(width: 980, height: 640)
-            view = AnyView(HistoryView())
+            show(.home(.history)); return
+        case .home(let page):
+            HomeNav.shared.page = page
+            NSApp.setActivationPolicy(.regular)
+            if let w = open["home"] { NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil); return }
+            let root = HomeView()
+                .environmentObject(c).environmentObject(c.prefs).environmentObject(c.engines).environmentObject(c.history)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                             backing: .buffered, defer: false)
+            w.title = "Murmur"
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.appearance = NSAppearance(named: .aqua)
+            w.backgroundColor = NSColor(red: 0.969, green: 0.965, blue: 0.953, alpha: 1)
+            let host = NSHostingView(rootView: root)
+            host.sizingOptions = []   // the window keeps its size; pages never resize it (no jumping traffic lights)
+            w.contentView = host
+            w.contentMinSize = NSSize(width: 1100, height: 740)
+            w.isReleasedWhenClosed = false
+            w.setFrameAutosaveName("MurmurHome")
+            if !w.setFrameUsingName("MurmurHome") { w.center() }
+            w.delegate = homeDelegate
+            open["home"] = w
+            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)
+            return
         case .onboarding:
             key = "onboarding"; title = "Welcome to Murmur"; size = NSSize(width: 560, height: 520)
             view = AnyView(OnboardingView())
@@ -91,5 +124,12 @@ enum Windows {
         w.center()
         w.makeKeyAndOrderFront(nil)
         open[key] = w
+    }
+}
+
+/// Home shows a Dock icon while open; closing it returns Murmur to the menu bar only.
+final class HomeWindowDelegate: NSObject, NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+        DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) }
     }
 }

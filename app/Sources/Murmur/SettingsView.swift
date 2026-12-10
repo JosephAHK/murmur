@@ -20,9 +20,7 @@ struct GeneralTab: View {
     var body: some View {
         Form {
             Section("Hotkey") {
-                Picker("Hold to talk", selection: $prefs.hotkey) {
-                    ForEach(HotkeyChoice.allCases) { Text($0.label).tag($0) }
-                }
+                LabeledContent("Hold to talk") { HotkeyRecorder() }
                 Toggle("Double-tap to lock (hands-free); press again to stop", isOn: $prefs.doubleTapLock)
                 Text("Esc cancels. Pressing another key while holding cancels too, so shortcuts like ⌘⇧4 or ⌥E still work. If you pick Fn, set System Settings › Keyboard › “Press 🌐 key to” to “Do Nothing”. If another dictation app is running, give it a different key.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -47,6 +45,8 @@ struct GeneralTab: View {
             Section("System") {
                 Toggle("Launch at login", isOn: Binding(get: { c.launchAtLogin }, set: { c.launchAtLogin = $0 }))
                 Toggle("Save audio in history (needed for Compare)", isOn: $prefs.saveAudio)
+                Toggle("Open Home when Murmur starts", isOn: $prefs.openHomeAtLaunch)
+                Stepper("My typing speed: \(prefs.typingWPM) wpm (for “time saved”)", value: $prefs.typingWPM, in: 10...200, step: 5)
             }
         }
         .formStyle(.grouped)

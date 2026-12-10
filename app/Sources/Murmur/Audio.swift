@@ -70,9 +70,27 @@ final class AudioCapture {
     var onSamples: (([Float]) -> Void)?
     var onError: ((String) -> Void)?
 
+    private var defaultListener: AudioObjectPropertyListenerBlock?
+    private var lastRestart = Date.distantPast
+
+    /// Follow the system default mic: when it changes (headset plugged in, AirPods connect), restart on it.
+    private func watchDefaultInput() {
+        guard defaultListener == nil else { return }
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                              mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self, self.deviceUID.isEmpty, self.isRunning else { return }
+            mlog("default input changed; restarting audio")
+            self.restart()
+        }
+        defaultListener = block
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, .main, block)
+    }
+
     func start() {
         lock.lock(); defer { lock.unlock() }
         guard !isRunning else { return }
+        watchDefaultInput()
         engine = AVAudioEngine()
         let input = engine.inputNode
         var dev: InputDevice? = deviceUID.isEmpty ? AudioDevices.defaultInput() : AudioDevices.device(uid: deviceUID)
@@ -84,6 +102,9 @@ final class AudioCapture {
         }
         activeDeviceName = dev?.name ?? "Default input"
         let inFormat = input.outputFormat(forBus: 0)
+        let hwFormat = input.inputFormat(forBus: 0)
+        mlog("audio start device=\(activeDeviceName) out=\(inFormat.sampleRate)Hz/\(inFormat.channelCount)ch in=\(hwFormat.sampleRate)Hz/\(hwFormat.channelCount)ch")
+        rateStart = nil; rateSamples = 0; rateFrames = 0; rateLogged = 0
         guard inFormat.sampleRate > 0, inFormat.channelCount > 0 else {
             onError?("No microphone input available")
             return
@@ -120,12 +141,20 @@ final class AudioCapture {
     }
 
     func restart() {
+        lastRestart = Date()
         stop()
         start()
     }
 
+    private var rateStart: Date?
+    private var rateSamples = 0
+    private var rateFrames = 0
+    private var rateLogged = 0
+
     private func handle(_ abl: UnsafePointer<AudioBufferList>, frames: Int, channels: Int, mono: AVAudioFormat) {
         guard frames > 0, let converter else { return }
+        if rateStart == nil { rateStart = Date() }
+        rateFrames += frames
         let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: abl))
         guard let inBuf = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: AVAudioFrameCount(frames)),
               let dst = inBuf.floatChannelData?[0] else { return }
@@ -152,6 +181,22 @@ final class AudioCapture {
             fed = true
             status.pointee = .haveData
             return inBuf
+        }
+        rateSamples += Int(out.frameLength)
+        // Watchdog: if the device's real rate no longer matches the format we built for (it changed under
+        // us), audio comes out sped up or slowed down. Rebuild the engine on the device's current format.
+        if let t0 = rateStart, Date().timeIntervalSince(t0) > 2 {
+            let el = Date().timeIntervalSince(t0)
+            let inRate = Double(rateFrames) / el
+            if rateLogged < 1 {
+                mlog(String(format: "audio rate: in %.0f frames/s (declared %.0f), out %.0f samples/s, callback %d frames", inRate, mono.sampleRate, Double(rateSamples) / el, frames))
+                rateLogged += 1
+            }
+            if abs(inRate / mono.sampleRate - 1) > 0.15, Date().timeIntervalSince(lastRestart) > 3 {
+                mlog(String(format: "audio rate mismatch: %.0f frames/s vs declared %.0f; restarting", inRate, mono.sampleRate))
+                DispatchQueue.main.async { [weak self] in self?.restart() }
+            }
+            rateStart = Date(); rateFrames = 0; rateSamples = 0
         }
         if out.frameLength > 0, let ch = out.floatChannelData?[0] {
             onSamples?(Array(UnsafeBufferPointer(start: ch, count: Int(out.frameLength))))

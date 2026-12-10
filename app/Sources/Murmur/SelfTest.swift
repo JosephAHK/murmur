@@ -22,6 +22,19 @@ enum SelfTest {
         check("before word", TextPipeline.process("Really.", prefs: p, context: ctx("is ", "g")), "really ")
         check("after space", TextPipeline.process("Sure.", prefs: p, context: ctx("ok ", "")), "sure.")
         check("unknown ctx untouched", TextPipeline.process("Sure thing.", prefs: p, context: .unknown), "Sure thing.")
+        let snip = Snippet(trigger: "selftest link", text: "https://example.com/x")
+        p.snippets.append(snip)
+        check("snippet", TextPipeline.process("Insert selftest link.", prefs: p, context: .unknown), "https://example.com/x")
+        check("snippet not mid-sentence", TextPipeline.process("Send the selftest link today.", prefs: p, context: .unknown), "Send the selftest link today.")
+        p.snippets.removeAll { $0.id == snip.id }
+        let styles = p.appStyles
+        p.appStyles = [AppStyle(bundleID: "t.casual", appName: "C", style: .casual), AppStyle(bundleID: "t.formal", appName: "F", style: .formal),
+                       AppStyle(bundleID: "t.raw", appName: "R", style: .raw)]
+        check("casual style", TextPipeline.process("Sounds good, I'll send it over.", prefs: p, context: .unknown, bundleID: "t.casual"), "sounds good, I'll send it over")
+        check("casual keeps I", TextPipeline.process("I'm on it.", prefs: p, context: .unknown, bundleID: "t.casual"), "I'm on it")
+        check("formal style", TextPipeline.process("sounds good", prefs: p, context: .unknown, bundleID: "t.formal"), "Sounds good.")
+        check("raw style", TextPipeline.process("Um, git hub status.", prefs: p, context: .unknown, bundleID: "t.raw"), "Um, git hub status.")
+        p.appStyles = styles
 
         let engines = EngineManager()
         let wanted = args.isEmpty ? allEngines.map(\.id) : args

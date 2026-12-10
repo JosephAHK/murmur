@@ -13,7 +13,20 @@ struct HistoryEntry: Codable, Identifiable, Hashable {
     var chunks: Int
     var appName: String?
     var hasAudio: Bool
+    var bundleID: String? = nil
+
+    var words: Int { text.split(whereSeparator: { $0.isWhitespace }).count }
 }
+
+struct UsageStats {
+    var words = 0, dictations = 0, wordsToday = 0, dictationsToday = 0, wordsThisWeek = 0, streakDays = 0
+    var audioSeconds = 0.0
+    var wpm: Double { audioSeconds > 0 ? Double(words) / (audioSeconds / 60) : 0 }
+    func minutesSaved(typingWPM: Int) -> Double { max(0, Double(words) / Double(max(1, typingWPM)) - audioSeconds / 60) }
+}
+
+struct DayCount: Identifiable { let day: Date; let words: Int; var id: Date { day } }
+struct AppCount: Identifiable { let name: String; let bundleID: String?; let words: Int; var id: String { name } }
 
 struct LatencyStats {
     let count: Int
@@ -81,6 +94,61 @@ final class HistoryStore: ObservableObject {
     func loadAudio(_ id: UUID) -> [Float]? {
         guard let data = try? Data(contentsOf: audioURL(id)) else { return nil }
         return data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+    }
+
+    func usage(now: Date = Date()) -> UsageStats {
+        var u = UsageStats()
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        let weekAgo = cal.date(byAdding: .day, value: -6, to: today)!
+        var days = Set<Date>()
+        for e in entries {
+            let w = e.words
+            u.words += w; u.dictations += 1; u.audioSeconds += e.audioSeconds
+            let d = cal.startOfDay(for: e.date)
+            days.insert(d)
+            if d == today { u.wordsToday += w; u.dictationsToday += 1 }
+            if d >= weekAgo { u.wordsThisWeek += w }
+        }
+        var d = days.contains(today) ? today : cal.date(byAdding: .day, value: -1, to: today)!
+        while days.contains(d) { u.streakDays += 1; d = cal.date(byAdding: .day, value: -1, to: d)! }
+        return u
+    }
+
+    func wordsPerDay(days n: Int, now: Date = Date()) -> [DayCount] {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        var by: [Date: Int] = [:]
+        for e in entries { by[cal.startOfDay(for: e.date), default: 0] += e.words }
+        return (0..<n).reversed().map { i in
+            let d = cal.date(byAdding: .day, value: -i, to: today)!
+            return DayCount(day: d, words: by[d] ?? 0)
+        }
+    }
+
+    func topApps(_ n: Int = 5) -> [AppCount] {
+        var by: [String: (String?, Int)] = [:]
+        for e in entries { let k = e.appName ?? "Unknown"; by[k] = (e.bundleID ?? by[k]?.0, (by[k]?.1 ?? 0) + e.words) }
+        return by.map { AppCount(name: $0.key, bundleID: $0.value.0, words: $0.value.1) }.sorted { $0.words > $1.words }.prefix(n).map { $0 }
+    }
+
+    /// Names you say that aren't in your vocabulary yet: capitalized mid-sentence, seen at least twice.
+    func vocabularySuggestions(excluding known: Set<String>, limit: Int = 12) -> [String] {
+        var count: [String: Int] = [:]
+        var common: Set<String> = ["I", "I'm", "I'll", "I've", "I'd", "OK", "Okay"]
+        common.formUnion(Calendar.current.weekdaySymbols)
+        common.formUnion(Calendar.current.monthSymbols)
+        for e in entries.prefix(1000) {
+            let words = e.text.split(whereSeparator: { $0.isWhitespace })
+            for (i, raw) in words.enumerated() where i > 0 {
+                let prev = words[i - 1]
+                if let last = prev.last, ".!?".contains(last) { continue }
+                let w = raw.trimmingCharacters(in: .punctuationCharacters)
+                guard let f = w.first, f.isUppercase, w.count > 2, !common.contains(w), !known.contains(w.lowercased()) else { continue }
+                count[w, default: 0] += 1
+            }
+        }
+        return count.filter { $0.value >= 2 }.sorted { $0.value > $1.value }.prefix(limit).map(\.key)
     }
 
     func stats(engine: String, last n: Int = 200) -> LatencyStats? {
