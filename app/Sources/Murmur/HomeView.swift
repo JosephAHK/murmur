@@ -120,7 +120,7 @@ struct HotkeyRecorder: View {
                         Spacer(minLength: 0)
                         if recording {
                             if held.isEmpty {
-                                Text("Press a shortcut…").font(.system(size: 13 * Theme.scale, weight: .medium)).foregroundStyle(Theme.accent)
+                                Text("Press a shortcut").font(.system(size: 13 * Theme.scale, weight: .medium)).foregroundStyle(Theme.accent)
                             } else { KeyCap(keys: held, size: 11) }
                         } else {
                             KeyCap(prefs.hotkey, size: 11)
@@ -443,7 +443,7 @@ struct HomeDashboard: View {
                         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.field))
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
                     if practice.isEmpty {
-                        Text("Click here, then hold the keys and talk…").font(.system(size: 16 * Theme.scale)).foregroundStyle(Theme.faint)
+                        Text("Click here, then hold the keys and talk").font(.system(size: 16 * Theme.scale)).foregroundStyle(Theme.faint)
                             .padding(.horizontal, 15).padding(.vertical, 12).allowsHitTesting(false)
                     }
                 }
@@ -482,7 +482,7 @@ private struct GettingStarted: View {
                             HStack(spacing: 6) {
                                 Text("Click here, hold").foregroundStyle(Theme.faint)
                                 KeyCap(prefs.hotkey, size: 11)
-                                Text("and talk…").foregroundStyle(Theme.faint)
+                                Text("and talk").foregroundStyle(Theme.faint)
                             }
                             .font(.system(size: 16 * Theme.scale)).padding(14).allowsHitTesting(false)
                         }
@@ -696,7 +696,7 @@ struct HistoryPage: View {
                         PageHeader(title: "History", subtitle: nil)
                         Spacer()
                         if !history.entries.isEmpty {
-                            Button("Clear all…") { confirmClear = true }
+                            Button("Clear all") { confirmClear = true }
                                 .buttonStyle(.plain).font(.system(size: 13 * Theme.scale, weight: .medium)).foregroundStyle(Theme.sub)
                         }
                     }
@@ -1364,7 +1364,7 @@ struct SettingsPage: View {
                 Toggle("", isOn: $prefs.saveAudio).labelsHidden().toggleStyle(.switch)
             }
             SettingRow(title: "Clear all history", detail: "Deletes every dictation and recording.", divider: false) {
-                Button("Clear…", role: .destructive) { confirmClear = true }.disabled(Controller.shared.history.entries.isEmpty)
+                Button("Clear", role: .destructive) { confirmClear = true }.disabled(Controller.shared.history.entries.isEmpty)
             }
         }
     }

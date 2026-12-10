@@ -44,7 +44,7 @@ struct MenuView: View {
                 Text("Hotkey").font(.callout)
                 Spacer()
                 Text(prefs.hotkey.label).font(.callout.weight(.medium))
-                Button("Change…") { Windows.show(.home(.settings)) }.buttonStyle(.borderless)
+                Button("Change") { Windows.show(.home(.settings)) }.buttonStyle(.borderless)
             }
             if !c.lastText.isEmpty {
                 Divider()
@@ -63,7 +63,7 @@ struct MenuView: View {
             .buttonStyle(.borderedProminent)
             HStack {
                 Button("History & Compare") { Windows.show(.history) }
-                Button("Settings…") { Windows.show(.settings) }
+                Button("Settings") { Windows.show(.settings) }
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
