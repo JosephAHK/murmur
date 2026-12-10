@@ -38,13 +38,14 @@ struct Card<Content: View>: View {
     var padding: CGFloat = 24
     var border: Color = Theme.line
     var borderWidth: CGFloat = 1
+    var fill: Color = Theme.card
     @ViewBuilder let content: () -> Content
     var body: some View {
         content()
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card)
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill)
             )
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(border, lineWidth: borderWidth))
     }
@@ -1062,7 +1063,7 @@ struct StylePage: View {
                 ForEach(WritingStyle.allCases) { st in
                     let on = prefs.defaultStyle == st
                     Button { prefs.defaultStyle = st } label: {
-                    Card(padding: 20, border: on ? Theme.accent : Theme.line, borderWidth: on ? 1.5 : 1) {
+                    Card(padding: 20, fill: on ? Color(red: 0.969, green: 0.957, blue: 0.996) : Theme.card) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(st.label).font(Theme.h2).foregroundStyle(Theme.ink)
@@ -1079,7 +1080,7 @@ struct StylePage: View {
                     }
                     .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).focusEffectDisabled()
                 }
             }
             Card {
