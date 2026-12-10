@@ -1075,6 +1075,16 @@ struct SnippetsPage: View {
     @EnvironmentObject var history: HistoryStore
     @State private var editing: Snippet?
     @State private var isNew = false
+    @State private var undo: (snippet: Snippet, index: Int)?
+    @State private var undoToken = UUID()
+
+    private func remove(_ sn: Snippet) {
+        guard let i = prefs.snippets.firstIndex(where: { $0.id == sn.id }) else { return }
+        prefs.snippets.remove(at: i)
+        undo = (sn, i)
+        let token = UUID(); undoToken = token
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { if undoToken == token { withAnimation { undo = nil } } }
+    }
 
     /// How often each trigger was actually said (from History).
     private var uses: [String: Int] {
@@ -1118,7 +1128,7 @@ struct SnippetsPage: View {
                             if i > 0 { Divider().padding(.horizontal, 20) }
                             SnippetRow(snippet: sn, uses: u[TextPipeline.normalize(sn.trigger)] ?? 0,
                                        edit: { isNew = false; editing = sn },
-                                       delete: { prefs.snippets.removeAll { $0.id == sn.id } })
+                                       delete: { remove(sn) })
                         }
                     }
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
@@ -1127,6 +1137,23 @@ struct SnippetsPage: View {
             .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 40)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .overlay(alignment: .bottom) {
+            if let u = undo {
+                HStack(spacing: 14) {
+                    Text("Deleted “\(u.snippet.trigger)”").font(.system(size: 13.5 * Theme.scale)).foregroundStyle(.white)
+                    Button("Undo") {
+                        prefs.snippets.insert(u.snippet, at: min(u.index, prefs.snippets.count))
+                        withAnimation { undo = nil }
+                    }
+                    .buttonStyle(.plain).font(.system(size: 13.5 * Theme.scale, weight: .semibold)).foregroundStyle(Color(red: 0.75, green: 0.68, blue: 1))
+                }
+                .padding(.horizontal, 18).frame(height: 40)
+                .background(Capsule().fill(Color.black.opacity(0.86)))
+                .padding(.bottom, 24)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.9), value: undo?.snippet.id)
         .sheet(item: $editing) { sn in
             SnippetEditor(snippet: sn, isNew: isNew,
                           taken: Set(prefs.snippets.filter { $0.id != sn.id }.map { TextPipeline.normalize($0.trigger) })) { result in
@@ -1135,7 +1162,7 @@ struct SnippetsPage: View {
                     if let i = prefs.snippets.firstIndex(where: { $0.id == updated.id }) { prefs.snippets[i] = updated }
                     else { prefs.snippets.append(updated) }
                 case .delete:
-                    prefs.snippets.removeAll { $0.id == sn.id }
+                    remove(sn)
                 case .cancel: break
                 }
                 editing = nil
