@@ -34,7 +34,7 @@ struct MenuView: View {
             footer
         }
         .padding(14)
-        .frame(width: 440)
+        .frame(width: 410)
         .background(Theme.panel)   // one white panel, like the main window; sections are tinted blocks inside it
         .environment(\.colorScheme, .light)
         .tint(Theme.accent)

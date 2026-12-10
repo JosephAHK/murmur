@@ -1601,6 +1601,9 @@ struct SettingsPage: View {
                 Toggle("", isOn: $prefs.smartSpacing).labelsHidden().toggleStyle(.switch)
             }
             SettingRow(title: "Remove “um” and “uh”") { Toggle("", isOn: $prefs.removeFillers).labelsHidden().toggleStyle(.switch) }
+            SettingRow(title: "Fewer commas", detail: "Drops the commas models add for spoken pauses, like “Okay, so, like,”. Lists and clauses keep theirs.") {
+                Toggle("", isOn: $prefs.fewerCommas).labelsHidden().toggleStyle(.switch)
+            }
             SettingRow(title: "“New line” and “new paragraph”", detail: "Say them to add line breaks.") {
                 Toggle("", isOn: $prefs.spokenCommands).labelsHidden().toggleStyle(.switch)
             }

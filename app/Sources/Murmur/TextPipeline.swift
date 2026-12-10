@@ -33,6 +33,7 @@ enum TextPipeline {
         if style == .raw { return t }
         if prefs.spokenCommands { t = spokenCommands(t) }
         if prefs.removeFillers && !prefs.verbatim { t = removeFillers(t) }
+        if prefs.fewerCommas && !prefs.verbatim { t = fewerCommas(t) }
         t = applyReplacements(t, prefs.replacements)
         t = tidy(t)
         t = applyStyle(t, style, protected: Set(prefs.replacements.map(\.to)))
@@ -90,6 +91,20 @@ enum TextPipeline {
         // A sentence that started with a filler: re-capitalize.
         t = t.replacingOccurrences(of: #"^[\s,]+"#, with: "", options: .regularExpression)
         if let f = t.first, f.isLowercase, let r = s.first, r.isUppercase { t = f.uppercased() + t.dropFirst() }
+        return t
+    }
+
+    // Commas models add for spoken pauses, not grammar.
+    private static let openerComma = regex(#"(^|[.!?]\s+|\n)(okay|ok|so|yeah|yes|well|like|basically|actually|alright|all right|anyway|now|right|honestly),\s+"#)
+    private static let fillerLike = regex(#",\s+(like|you know|I mean|kind of|sort of),(\s+)"#)
+    private static let commaBeforeLike = regex(#",\s+like\s+"#)
+
+    /// Drops commas that only mark a spoken pause: after a sentence opener ("Okay, …"), and around
+    /// filler "like" / "you know". Lists, clauses and names you address keep theirs.
+    static func fewerCommas(_ s: String) -> String {
+        var t = replace(s, openerComma, "$1$2 ")
+        t = replace(t, fillerLike, " $1$2")
+        t = replace(t, commaBeforeLike, " like ")
         return t
     }
 
