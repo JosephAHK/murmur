@@ -91,6 +91,7 @@ public static class Program
                     }
                     catch { }
                     if (req.StartsWith("simulate:")) app.Dispatcher.BeginInvoke(() => c.SimulateDictation(req.Substring(9)));
+                    else if (req == "gesture-test") app.Dispatcher.BeginInvoke(c.RunGestureTest);
                     else if (req == "panel") app.Dispatcher.BeginInvoke(shell.TogglePanel);
                     else app.Dispatcher.BeginInvoke(() => shell.ShowHome(page));
                 }

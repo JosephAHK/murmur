@@ -207,6 +207,15 @@ public sealed class Controller : INotifyPropertyChanged
 
     // MARK: hotkey gestures
 
+    // Double-tap for hands-free: a quick, silent tap, then another press soon after.
+    // Generous enough to hit every time, strict enough that a held dictation or a tapped word never locks.
+    public const double TapMaxSeconds = 0.35;     // a press this short counts as a tap
+    public const double DoubleTapWindow = 0.5;    // the second press must start within this of the tap's release
+
+    bool _tapVerdictPending;   // the recorder hasn't said yet whether the last tap had speech
+    bool _lockCandidate;       // pressed again inside the window before that verdict arrived
+    bool _candidateReleased;   // ...and already let go of that second press
+
     void HotkeyDown()
     {
         if (_locked)
@@ -217,32 +226,65 @@ public sealed class Controller : INotifyPropertyChanged
             return;
         }
         if (Phase == Phase.Recording) return;
-        // Double-tap: a silent quick tap followed by another press = hands-free.
-        if (Prefs.DoubleTapLock && _lastTapAt is { } t && (DateTime.Now - t).TotalSeconds < 0.45 && !_lastTapHadSpeech)
+        var inWindow = Prefs.DoubleTapLock && _lastTapAt is { } t && (DateTime.Now - t).TotalSeconds < DoubleTapWindow;
+        _lastTapAt = null;
+        if (inWindow && !_tapVerdictPending && !_lastTapHadSpeech)
         {
-            _lastTapAt = null;
-            _downAt = null;
-            StartRecording();
-            _locked = true;
-            _ignoreNextUp = true;
-            Overlay.SetLocked(true);
+            Log.Write("double-tap: hands-free");
+            EnterHandsFree(keyIsDown: true);
             return;
         }
         _downAt = DateTime.Now;
         _locked = false;
         _ignoreNextUp = false;
+        _lockCandidate = inWindow && _tapVerdictPending;  // decide when the verdict lands (a few ms away)
+        _candidateReleased = false;
         StartRecording();
+    }
+
+    void EnterHandsFree(bool keyIsDown)
+    {
+        _downAt = null;
+        _lockCandidate = false;
+        if (Phase != Phase.Recording) StartRecording();
+        if (Phase != Phase.Recording) return;  // couldn't start (no model, no mic)
+        _locked = true;
+        _ignoreNextUp = keyIsDown;   // releasing this press mustn't stop it
+        Overlay.SetLocked(true);
+    }
+
+    /// The recorder's answer for the last quick tap (UI thread).
+    void TapVerdict(bool hadSpeech)
+    {
+        _tapVerdictPending = false;
+        _lastTapHadSpeech = hadSpeech;
+        if (!_lockCandidate) return;
+        _lockCandidate = false;
+        if (!hadSpeech && Phase == Phase.Recording)
+        {
+            Log.Write("double-tap: hands-free (decided after the second press)");
+            EnterHandsFree(keyIsDown: !_candidateReleased);
+        }
+        else if (_candidateReleased && Phase == Phase.Recording)
+        {
+            StopAndInsert();  // the first tap had a word in it: the second press was an ordinary short dictation
+        }
     }
 
     void HotkeyUp()
     {
         if (_ignoreNextUp) { _ignoreNextUp = false; return; }
         if (Phase != Phase.Recording || _downAt is not { } d) return;
+        if (_lockCandidate)
+        {   // wait for the tap verdict before deciding whether this press locked
+            _candidateReleased = true;
+            return;
+        }
         _downAt = null;
         // No minimum: a quick tap with a word in it ("yo") is transcribed like any other.
-        var quick = (DateTime.Now - d).TotalSeconds < 0.3;
+        var quick = (DateTime.Now - d).TotalSeconds < TapMaxSeconds;
         _lastTapAt = quick ? DateTime.Now : null;
-        _lastTapHadSpeech = true;  // until the recorder says otherwise
+        _tapVerdictPending = quick;
         StopAndInsert(quick);
     }
 
@@ -343,19 +385,22 @@ public sealed class Controller : INotifyPropertyChanged
         var state = Engines.State(live.EngineID);
         Overlay.Set(state.Status == EngineStatus.Ready ? OverlayState.Transcribing : OverlayState.Loading(EngineSpec.Get(live.EngineID).Name));
 
-        Recorder.End(Prefs.TailMs, ending =>
+        // A quick tap is answered at once (no tail), so a fast second press already knows whether it locked.
+        Recorder.End(quickTap ? 0 : Prefs.TailMs, ending =>
         {
             live.EndedAt = DateTime.Now;
             live.SpeechMs = ending.SpeechMs;
             Log.Write($"utterance audio={ending.AllAudio.Length / 16000.0:F1}s voiced={ending.SpeechMs}ms speech={ending.AnySpeech}");
-            if (quickTap) _ui.BeginInvoke(() => _lastTapHadSpeech = ending.AnySpeech);
-            if (ending.FinalHasSpeech || (ending.AnySpeech && live.Pipeline.ChunkCount == 0))
+            if (quickTap) _ui.BeginInvoke(() => TapVerdict(ending.TapHadSpeech), DispatcherPriority.Send);
+            // A quick tap only counts what was said while the key was down: talk just before tapping isn't typed.
+            var speech = quickTap ? ending.TapHadSpeech : ending.AnySpeech;
+            if (speech && (ending.FinalHasSpeech || live.Pipeline.ChunkCount == 0))
                 live.Pipeline.Submit(ending.FinalChunk);
             Task.Run(async () =>
             {
                 var raw = await live.Pipeline.Finish();
                 live.TextAt = DateTime.Now;
-                _ = _ui.BeginInvoke(() => Finish(live, raw, ending.AllAudio, ending.AnySpeech));
+                _ = _ui.BeginInvoke(() => Finish(live, raw, ending.AllAudio, speech));
             });
         });
     }
@@ -363,7 +408,7 @@ public sealed class Controller : INotifyPropertyChanged
     static readonly string[] Hallucinations =
     {
         "thank you", "thanks for watching", "thank you for watching", "thanks", "you", "bye", "so",
-        "yeah", "yes", "yep", "okay", "ok", "oh", "hmm", "mm", "mhm", "uh", "um", "ah", "i",
+        "yeah", "yes", "yep", "okay", "ok", "oh", "hmm", "mm", "mhm", "uh", "um", "ah", "i", "mm hmm", "mm hm", "uh huh", "hmm hmm",
     };
 
     void Finish(Live live, string raw, float[] audio, bool anySpeech)
@@ -393,6 +438,7 @@ public sealed class Controller : INotifyPropertyChanged
         }
         if (!anySpeech || raw.Trim().Length == 0)
         {
+            if (_current != null && _current != live) return;  // a newer dictation (e.g. the hands-free one) owns the pill
             // A silent tap is likely the first half of a double-tap: stay quiet.
             if (_lastTapAt != null && (!_lastTapHadSpeech || !anySpeech)) Overlay.Set(OverlayState.Hidden);
             else Overlay.Set(OverlayState.Message("No speech heard"), 1.0);
@@ -441,6 +487,7 @@ public sealed class Controller : INotifyPropertyChanged
 
     void Deliver(string text, string raw, float[] audio, Live live, string? note)
     {
+        if (_testNoInsert) { Log.Write("test: would insert (skipped)"); Overlay.Set(OverlayState.Hidden); return; }
         LastText = text;
         InsertWhenKeysReleased(text, DateTime.Now.AddSeconds(3), () =>
         {
@@ -523,6 +570,107 @@ public sealed class Controller : INotifyPropertyChanged
             await Task.Delay(Prefs.TailMs + 50);
         }
         finally { _simulating = false; }
+    }
+
+    // MARK: gesture test (`Murmur.exe --page gesture-test`)
+
+    volatile bool _testNoInsert;
+    volatile int _feedMode;   // 0 quiet room noise, 1 speech
+    float[]? _speech;
+    int _speechPos;
+
+    /// Drives real press/release sequences through the hotkey logic with simulated audio, and checks which ones
+    /// went hands-free. Nothing is typed. Results go to logs\gesture-test.txt.
+    public async void RunGestureTest()
+    {
+        var report = new System.Text.StringBuilder();
+        try
+        {
+            var wav = System.IO.Path.Combine(Paths.Bench, "short.wav");
+            using (var r = new NAudio.Wave.WaveFileReader(wav))
+            {
+                var sp = NAudio.Wave.WaveExtensionMethods.ToSampleProvider(r);
+                var buf = new float[r.SampleCount];
+                _speech = buf[..sp.Read(buf, 0, buf.Length)];
+            }
+            _simulating = true;
+            _testNoInsert = true;
+            var feeding = true;
+            var rng = new Random(7);
+            var feeder = Task.Run(async () =>
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                long n = 0;
+                while (feeding)
+                {
+                    var f = new float[160];
+                    for (var i = 0; i < 160; i++)
+                        f[i] = _feedMode == 1 && _speech != null ? _speech[(_speechPos++) % _speech.Length] : (float)((rng.NextDouble() - 0.5) * 0.004);
+                    Recorder.Feed(f);
+                    n++;
+                    var wait = n * 10 - sw.Elapsed.TotalMilliseconds;
+                    if (wait > 1) await Task.Delay(TimeSpan.FromMilliseconds(wait));
+                }
+            });
+            await Task.Delay(500);  // fill the pre-roll
+
+            async Task Reset()
+            {
+                if (Phase == Phase.Recording) { _locked = false; _ignoreNextUp = false; _lockCandidate = false; Cancel(null); }
+                _feedMode = 0;
+                await Task.Delay(900);  // let any transcription finish and the tap window expire
+                _lastTapAt = null; _tapVerdictPending = false; _lastTapHadSpeech = true;
+            }
+            async Task Press(int ms, bool speech = false)
+            {
+                if (speech) { _speechPos = 1600; _feedMode = 1; }  // start just before the first word
+                HotkeyDown();
+                await Task.Delay(ms);
+                HotkeyUp();
+                _feedMode = 0;
+            }
+
+            var cases = new (string Name, bool WantLock, Func<Task> Run)[]
+            {
+                ("silent tap 120 ms, press again after 200 ms", true, async () => { await Press(120); await Task.Delay(200); await Press(700); }),
+                ("silent tap 100 ms, press again after 30 ms (very fast)", true, async () => { await Press(100); await Task.Delay(30); await Press(700); }),
+                ("silent tap 150 ms, very fast short second tap (60 ms)", true, async () => { await Press(150); await Task.Delay(40); await Press(60); }),
+                ("silent tap 330 ms (slow tap), press again after 450 ms", true, async () => { await Press(330); await Task.Delay(450); await Press(500); }),
+                ("talking right before a silent tap, then press again", true, async () => { _speechPos = 1600; _feedMode = 1; await Task.Delay(500); _feedMode = 0; await Press(110); await Task.Delay(150); await Press(600); }),
+                ("silent tap, second press after 700 ms (too late)", false, async () => { await Press(120); await Task.Delay(700); await Press(600); }),
+                ("a held dictation (600 ms), then a quick press", false, async () => { await Press(600, speech: true); await Task.Delay(150); await Press(600); }),
+                ("tap with a word in it, then a quick press", false, async () => { await Press(320, speech: true); await Task.Delay(120); await Press(600); }),
+                ("one silent tap on its own", false, async () => { await Press(120); await Task.Delay(800); }),
+            };
+            var fails = 0;
+            foreach (var (name, want, run) in cases)
+            {
+                var hits = 0;
+                for (var i = 0; i < 5; i++)
+                {
+                    await Reset();
+                    await run();
+                    await Task.Delay(120);
+                    var locked = _locked && Phase == Phase.Recording;
+                    if (locked == want) hits++;
+                }
+                if (hits != 5) fails++;
+                report.AppendLine($"{(hits == 5 ? "ok  " : "FAIL")} {hits}/5  {(want ? "locks    " : "no lock  ")} {name}");
+            }
+            await Reset();
+            report.AppendLine(fails == 0 ? "ALL PASSED" : $"{fails} FAILED");
+            feeding = false;
+            await feeder;
+        }
+        catch (Exception e) { report.AppendLine("error: " + e); }
+        finally
+        {
+            _simulating = false;
+            _testNoInsert = false;
+            _feedMode = 0;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Paths.Logs, "gesture-test.txt"), report.ToString());
+            Log.Write("gesture test done");
+        }
     }
 
     // MARK: re-transcribe / compare (History page)

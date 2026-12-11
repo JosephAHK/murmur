@@ -94,6 +94,25 @@ public static class Kit
         return b;
     }
 
+    /// An accent "+ Label ⌄" link for menus: real icons, centred on the text (a text caret sits low on the baseline).
+    public static Button MenuLink(string text, bool caret = true)
+    {
+        var plus = Icon("\uE710", 11, Theme.B("Accent"));
+        plus.Margin = new Thickness(0, 1, 7, 0);
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(plus);
+        var label = T(text, size: 13.5, weight: FontWeights.SemiBold, color: Theme.B("Accent"));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(label);
+        if (caret)
+        {
+            var chev = Icon("\uE70D", 9, Theme.B("Accent"));
+            chev.Margin = new Thickness(6, 2, 0, 0);
+            row.Children.Add(chev);
+        }
+        return new Button { Style = Theme.S("LinkButton"), Content = row };
+    }
+
     public static Button IconBtn(string glyph, string tip, Action onClick, double size = 13)
     {
         var b = new Button { Style = Theme.S("IconButton"), Content = Icon(glyph, size), ToolTip = tip };
@@ -197,6 +216,7 @@ public static class Kit
             var a = new HintAdorner(t, hint);
             layer.Add(a);
             t.TextChanged += (_, _) => a.InvalidateVisual();
+            t.SizeChanged += (_, _) => a.InvalidateVisual();
         }
         if (t.IsLoaded) Attach(); else t.Loaded += (_, _) => Attach();
     }
@@ -212,8 +232,12 @@ public static class Kit
             var ft = new FormattedText(_hint, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                 new Typeface(_t.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), _t.FontSize, Theme.B("Faint"),
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            var y = _t.AcceptsReturn ? _t.Padding.Top + 1 : (_t.ActualHeight - ft.Height) / 2;
-            dc.DrawText(ft, new Point(_t.Padding.Left + 3, y));
+            // Start exactly where typed text starts (the caret's spot), so the cursor sits before the hint, not inside it.
+            var r = _t.GetRectFromCharacterIndex(0);
+            double x, y;
+            if (r.IsEmpty || double.IsInfinity(r.X)) { x = _t.Padding.Left + 3; y = _t.AcceptsReturn ? _t.Padding.Top + 1 : (_t.ActualHeight - ft.Height) / 2; }
+            else { x = r.X + 1; y = r.Top + (r.Height - ft.Height) / 2; }
+            dc.DrawText(ft, new Point(x, y));
         }
     }
 

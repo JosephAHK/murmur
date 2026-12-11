@@ -61,6 +61,8 @@ public sealed class Recorder
         public readonly List<float> FrameRMS = new();
         public readonly List<float> PendingFrame = new();
         public int SilentRun, SpeechSinceCommit, SpeechTotal, Run, LongestRun, LongestRunSinceCommit;
+        public int PreRollFrames = int.MaxValue;   // frames before the key went down (set once the pre-roll is analysed)
+        public int LongestRunAfterPress;           // speech heard after the press, ignoring the pre-roll
         public float NoiseFloor = 0.003f;
         public required Action<float[]> OnChunk;
     }
@@ -123,6 +125,7 @@ public sealed class Recorder
             u.Run++;
             u.LongestRun = Math.Max(u.LongestRun, u.Run);
             u.LongestRunSinceCommit = Math.Max(u.LongestRunSinceCommit, u.Run);
+            if (u.FrameRMS.Count > u.PreRollFrames) u.LongestRunAfterPress = Math.Max(u.LongestRunAfterPress, Math.Min(u.Run, u.FrameRMS.Count - u.PreRollFrames));
         }
         else
         {
@@ -173,10 +176,13 @@ public sealed class Recorder
             u.PendingFrame.AddRange(pre);  // run VAD over the pre-roll too, so speech in it counts
             DrainFrames(u);
         }
+        u.PreRollFrames = u.FrameRMS.Count;
         _utterance = u;
     });
 
-    public sealed record Ending(float[] FinalChunk, bool FinalHasSpeech, float[] AllAudio, bool AnySpeech, int SpeechMs);
+    /// TapHadSpeech: speech while the key was down (not in the pre-roll), which decides whether a quick tap
+    /// was a silent first half of a double-tap.
+    public sealed record Ending(float[] FinalChunk, bool FinalHasSpeech, float[] AllAudio, bool AnySpeech, int SpeechMs, bool TapHadSpeech);
 
     /// Ends the utterance after `tailMs` more audio and returns what's left to transcribe (on the queue).
     public void End(int tailMs, Action<Ending> completion) => Queue.PostAfter(Math.Max(0, tailMs), () =>
@@ -186,7 +192,7 @@ public sealed class Recorder
         _utterance = null;
         var rest = u.Samples.GetRange(u.Committed, u.Samples.Count - u.Committed).ToArray();
         completion(new Ending(rest, u.LongestRunSinceCommit >= MinSpeechRun, u.Samples.ToArray(),
-                              u.LongestRun >= MinSpeechRun, u.SpeechTotal * 20));
+                              u.LongestRun >= MinSpeechRun, u.SpeechTotal * 20, u.LongestRunAfterPress >= MinSpeechRun));
     });
 
     public void Cancel() => Queue.Post(() => _utterance = null);

@@ -519,14 +519,19 @@ public sealed class HistoryPage : IPage
         _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) });
         _root.ColumnDefinitions.Add(new ColumnDefinition());
 
-        var left = new DockPanel { Margin = new Thickness(26, 44, 14, 0) };
-        var head = PageBits.TwoCol(T("History", "Title"), Link("Clear all", ConfirmClear));
-        head.Margin = new Thickness(0, 0, 0, 16);
+        // Same edges as every other page (48 from the side, 46 from the top); rows are inset 36 + 12 so their
+        // icons and the day labels line up under the title, as on the Mac.
+        var left = new DockPanel();
+        var clear = Link("Clear all", ConfirmClear);
+        clear.Foreground = Theme.B("Sub");
+        clear.FontWeight = FontWeights.Medium;
+        var head = PageBits.TwoCol(T("History", "Title"), clear);
+        head.Margin = new Thickness(48, 46, 42, 16);
         DockPanel.SetDock(head, Dock.Top);
         left.Children.Add(head);
-        _search = new TextBox { Padding = new Thickness(32, 7, 10, 7) };
+        _search = new TextBox { Padding = new Thickness(30, 0, 10, 0), MinHeight = 34, Height = 34 };
         Placeholder(_search, "Search what you said");
-        var searchWrap = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+        var searchWrap = new Grid { Margin = new Thickness(48, 0, 48, 12) };
         searchWrap.Children.Add(_search);
         var glass = Icon("", 12, Theme.B("Sub"));
         glass.HorizontalAlignment = HorizontalAlignment.Left;
@@ -536,7 +541,8 @@ public sealed class HistoryPage : IPage
         _search.TextChanged += (_, _) => BuildList();
         DockPanel.SetDock(searchWrap, Dock.Top);
         left.Children.Add(searchWrap);
-        left.Children.Add(new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(-12, 0, -12, 0), Padding = new Thickness(0, 0, 4, 0) });
+        _list.Margin = new Thickness(36, 0, 20, 24);
+        left.Children.Add(new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         _root.Children.Add(left);
         // Drag the divider to resize the list, as on the Mac; the width is remembered.
         var sep = new GridSplitter
@@ -586,8 +592,8 @@ public sealed class HistoryPage : IPage
         var items = _c.History.Entries.Where(e => q.Length == 0 || e.Text.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(500).ToList();
         if (items.Count == 0)
         {
-            var empty = T(q.Length == 0 ? "Nothing yet. Hold your shortcut in any app and talk." : "No matches.", "Meta");
-            empty.Margin = new Thickness(12, 8, 0, 0);
+            var empty = T(q.Length == 0 ? "Your dictations will appear here." : $"Nothing matches “{q}”.", size: 13.5, color: Theme.B("Faint"));
+            empty.Margin = new Thickness(12, 30, 0, 0);
             _list.Children.Add(empty);
         }
         DateTime? day = null;
@@ -597,8 +603,8 @@ public sealed class HistoryPage : IPage
             {
                 day = e.Date.Date;
                 var label = day == DateTime.Today ? "Today" : day == DateTime.Today.AddDays(-1) ? "Yesterday" : e.Date.ToString("dddd, MMMM d");
-                var h = T(label, size: 12, weight: FontWeights.SemiBold, color: Theme.B("Sub"));
-                h.Margin = new Thickness(12, _list.Children.Count == 0 ? 4 : 18, 0, 6);
+                var h = T(label, size: 11, weight: FontWeights.SemiBold, color: Theme.B("Faint"));
+                h.Margin = new Thickness(12, 18, 0, 6);
                 _list.Children.Add(h);
             }
             _list.Children.Add(Row(e));
@@ -611,18 +617,18 @@ public sealed class HistoryPage : IPage
         var g = new Grid();
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
         g.ColumnDefinitions.Add(new ColumnDefinition());
-        var icon = AppIcons.For(e.AppPath, e.AppName, 20);
+        var icon = AppIcons.For(e.AppPath, e.AppName, 22);
         icon.HorizontalAlignment = HorizontalAlignment.Left;
         icon.Margin = new Thickness(0, 1, 0, 0);
         g.Children.Add(icon);
         var t = T(e.Text, size: 13.5, wrap: true);
         t.MaxHeight = 38;
         t.TextTrimming = TextTrimming.CharacterEllipsis;
-        var col = Col(3, t, T(e.Date.ToString("t"), size: 11.5, color: Theme.B("Sub")));
+        var col = Col(4, t, T(e.Date.ToString("t"), size: 11.5, color: Theme.B("Faint")));
         Grid.SetColumn(col, 1);
         g.Children.Add(col);
-        var b = new Border { Child = g, Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(10), Cursor = Cursors.Hand, Background = sel ? Theme.B("Selected") : Brushes.Transparent };
-        b.MouseEnter += (_, _) => { if (_selected != e.Id) b.Background = Theme.B("Well"); };
+        var b = new Border { Child = g, Padding = new Thickness(12, 11, 12, 11), Margin = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(10), Cursor = Cursors.Hand, Background = sel ? Theme.B("Selected") : Brushes.Transparent };
+        b.MouseEnter += (_, _) => { if (_selected != e.Id) b.Background = Theme.B("Card"); };
         b.MouseLeave += (_, _) => { if (_selected != e.Id) b.Background = Brushes.Transparent; };
         b.MouseLeftButtonUp += (_, _) =>
         {
@@ -646,16 +652,23 @@ public sealed class HistoryPage : IPage
             _detail.Content = none;
             return;
         }
-        var p = new StackPanel { Margin = new Thickness(48, 48, 48, 40) };
+        var p = new StackPanel { Margin = new Thickness(48, 46, 48, 40) };
         var icon = AppIcons.For(e.AppPath, e.AppName, 18);
         icon.VerticalAlignment = VerticalAlignment.Center;
         p.Children.Add(Kit.Row(8, icon, T($"{e.AppName ?? "Unknown"} · {e.Date:dddd, MMMM d} at {e.Date:t}", size: 12.5, color: Theme.B("Sub"))));
         var text = new TextBox
         {
             Text = e.Text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
-            FontFamily = (FontFamily)Application.Current.FindResource("TitleFont"), FontSize = 20, Padding = new Thickness(-2, 0, 0, 0), Margin = new Thickness(0, 16, 0, 0),
+            // The Mac shows this in Apple's New York serif. Windows has no serif that holds up at this size (Georgia
+            // turns heavy and blotchy, worst on long rewritten prompts), so it uses the system UI font: larger for a
+            // short quote, body size with roomy lines for long or multi-paragraph text.
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
+            FontSize = e.Text.Length > 220 || e.Text.Contains('\n') ? 15 : 19,
+            Padding = new Thickness(-2, 0, 0, 0), Margin = new Thickness(0, 16, 0, 0), Foreground = Theme.B("Ink"),
         };
         text.Template = PlainTextBox();
+        TextBlock.SetLineHeight(text, text.FontSize * 1.5);
+        TextOptions.SetTextFormattingMode(text, TextFormattingMode.Ideal);
         p.Children.Add(text);
         var chips = Kit.Row(0, PageBits.Chip(EngineSpec.Get(e.EngineID).Name), PageBits.Chip($"Typed in {e.LatencyMs:F0} ms"), PageBits.Chip($"{e.AudioSeconds:F1} s of audio"));
         if (e.Chunks > 1) chips.Children.Add(PageBits.Chip($"{e.Chunks} chunks"));
@@ -845,7 +858,8 @@ public sealed class DictionaryPage : IPage
             Grid.SetColumn(del, 3); g.Children.Add(del);
             reps.Children.Add(g);
         }
-        var addRep = Link("+  Add replacement", () => { prefs.Replacements = prefs.Replacements.Append(new Replacement()).ToList(); Build(); });
+        var addRep = MenuLink("Add replacement", caret: false);
+        addRep.Click += (_, _) => { prefs.Replacements = prefs.Replacements.Append(new Replacement()).ToList(); Build(); };
         addRep.HorizontalAlignment = HorizontalAlignment.Left;
         addRep.Margin = new Thickness(-6, 0, 0, 0);
         reps.Children.Add(addRep);
@@ -966,7 +980,7 @@ public sealed class StylePage : IPage
                 BorderBrush = sel ? new SolidColorBrush(Color.FromRgb(0xD9, 0xCF, 0xF5)) : Theme.B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
                 Background = sel ? new SolidColorBrush(Color.FromRgb(0xF4, 0xF1, 0xFD)) : Brushes.White, Padding = new Thickness(20, 16, 20, 18),
                 Margin = new Thickness(0, 0, 0, 16), Cursor = Cursors.Hand,
-                Child = Col(4, top, T(s.Detail(), size: 12.5, color: Theme.B("Sub")), sample),
+                Child = Col(4, top, T(s.Detail(), size: 12.5, color: Theme.B("Sub"), wrap: true), sample),
             };
             card.MouseLeftButtonUp += (_, _) => { prefs.DefaultStyle = s; Build(); };
             Grid.SetRow(card, i / 2);
@@ -1002,7 +1016,7 @@ public sealed class StylePage : IPage
             Grid.SetColumn(rm, 3); g.Children.Add(rm);
             list.Children.Add(g);
         }
-        var addApp = Link("+  Add an app  ⌄", () => { });
+        var addApp = MenuLink("Add an app");
         var menu = new ContextMenu();
         foreach (var (exe, nm, _) in Candidates().Where(x => prefs.AppStyles.All(a => !a.Exe.Equals(x.Exe, StringComparison.OrdinalIgnoreCase))))
         {

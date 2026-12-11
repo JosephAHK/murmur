@@ -251,51 +251,203 @@ public sealed class SettingsPage : IPage
         body.Children.Add(more);
     }
 
+    // Last key-test result, kept across rebuilds of the tab.
+    (int Kind, string Text) _aiStatus;  // 0 idle, 1 testing, 2 ok, 3 failed
+
+    /// A titled card with free-form content, like the Mac's SettingsCard.
+    static StackPanel Card(string title, UIElement content)
+    {
+        var outer = new StackPanel { Margin = new Thickness(0, 0, 0, 22) };
+        var t = T(title, size: 12.5, weight: FontWeights.SemiBold, color: Theme.B("Sub"));
+        t.Margin = new Thickness(4, 0, 0, 8);
+        outer.Children.Add(t);
+        outer.Children.Add(new Border { BorderBrush = Theme.B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Background = Brushes.White, Child = content });
+        return outer;
+    }
+
     void Ai(StackPanel body)
     {
         var p = _c.Prefs;
         var ai = AIRewriter.Shared;
-        var intro = T("Optional. Apps you set to the Prompt style (like your terminal) get your words rewritten into an engineered prompt by Gemini or Claude, with your own key. Everything else stays on this PC.", "Meta");
-        intro.Margin = new Thickness(4, 0, 0, 18);
-        body.Children.Add(intro);
-        var key = new PasswordBox { Width = 260 };
-        var status = T(ai.HasKey(p.AiProvider) ? "Key saved in Windows Credential Manager." : "No key yet.", "Meta");
-        var save = Btn("Save & test", async () =>
+        var prov = p.AiProvider;
+        var name = prov == AIProvider.Gemini ? "Gemini" : "Claude";
+
+        // Card 1: provider, key, model.
+        var c1 = new StackPanel { Margin = new Thickness(20) };
+        c1.Children.Add(T("Apps set to the Prompt style send your words to the provider below and get back an engineered prompt. Everything else stays on this PC. Off until you add a key.", "Meta", size: 12.5));
+
+        var seg = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (AIProvider x in Enum.GetValues(typeof(AIProvider)))
         {
-            var k = key.Password.Trim();
-            if (k.Length == 0) return;
-            status.Text = "Checking…";
-            try
+            var label = Kit.Row(6, T(x.Label(), size: 13));
+            if (ai.HasKey(x)) label.Children.Add(Icon("\uE73E", 10, Theme.B("Good")));
+            var rb = new RadioButton { Style = Theme.S("TabButton"), Content = label, GroupName = "aiProvider", IsChecked = x == prov };
+            var px = x;
+            rb.Checked += (_, _) => { if (p.AiProvider != px) { p.AiProvider = px; _aiStatus = default; Build(); } };
+            seg.Children.Add(rb);
+        }
+        c1.Children.Add(new Border { Background = Kit.Well, CornerRadius = new CornerRadius(19), Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Left, Child = seg, Margin = new Thickness(0, 14, 0, 14) });
+
+        void Test(string key)
+        {
+            if (key.Length == 0) return;
+            _aiStatus = (1, "Checking the key…");
+            Build();
+            Dispatcher(async () =>
             {
-                if (p.AiProvider == AIProvider.Gemini) p.GeminiModel = await ai.DetectGeminiModel(k);
-                else await ai.TestClaude(k);
-                ai.SetKey(p.AiProvider, k);
-                key.Clear();
-                status.Text = p.AiProvider == AIProvider.Gemini ? $"Works. Using {p.GeminiModel}." : "Works. Key saved.";
-                status.Foreground = Theme.B("Good");
+                try
+                {
+                    if (prov == AIProvider.Gemini) { p.GeminiModel = await ai.DetectGeminiModel(key); ai.SetKey(prov, key); _aiStatus = (2, $"Works. Using {p.GeminiModel}."); }
+                    else { await ai.TestClaude(key); ai.SetKey(prov, key); _aiStatus = (2, $"Works. Using {p.ClaudeModel}."); }
+                }
+                catch (Exception e) { _aiStatus = (3, "That key didn't work: " + e.Message); }
+                Build();
+            });
+        }
+
+        if (ai.HasKey(prov))
+        {
+            var row = new DockPanel { LastChildFill = true };
+            var buttons = Kit.Row(8, Btn("Test", () => Test(ai.Key(prov) ?? "")), Btn("Remove", () => { ai.SetKey(prov, null); _aiStatus = default; Build(); }));
+            DockPanel.SetDock(buttons, Dock.Right);
+            row.Children.Add(buttons);
+            row.Children.Add(Kit.Row(10, Icon("\uE8D7", 14, Theme.B("Good")), T("Key saved in Windows Credential Manager", size: 13.5)));
+            c1.Children.Add(new Border { Background = Kit.Well, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 12, 9), Child = row });
+        }
+        else
+        {
+            var key = new PasswordBox { FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 13, Height = 36, Padding = new Thickness(12, 0, 12, 0) };
+            var hint = T($"Paste your {name} API key ({prov.KeyHint()})", size: 13, color: Theme.B("Faint"));
+            hint.IsHitTestVisible = false;
+            hint.VerticalAlignment = VerticalAlignment.Center;
+            hint.Margin = new Thickness(14, 0, 0, 0);
+            var save = Btn("Save & test", () => Test(key.Password.Trim()), accent: true);
+            save.Height = 36;
+            save.IsEnabled = false;
+            key.PasswordChanged += (_, _) => { hint.Visibility = key.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed; save.IsEnabled = key.Password.Trim().Length > 0; };
+            key.KeyDown += (_, e) => { if (e.Key == Key.Enter) Test(key.Password.Trim()); };
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.Children.Add(key);
+            g.Children.Add(hint);
+            save.Margin = new Thickness(10, 0, 0, 0);
+            Grid.SetColumn(save, 1);
+            g.Children.Add(save);
+            c1.Children.Add(g);
+            var get = Link($"Get a {name} API key  ↗", () => Open(prov.KeyUrl()));
+            get.HorizontalAlignment = HorizontalAlignment.Left;
+            get.Margin = new Thickness(-6, 10, 0, 0);
+            c1.Children.Add(get);
+        }
+
+        if (_aiStatus.Kind != 0)
+        {
+            var (glyph, color) = _aiStatus.Kind switch { 2 => ("\uE73E", Theme.B("Good")), 3 => ("\uE7BA", (Brush)new SolidColorBrush(Color.FromRgb(0xEA, 0x86, 0x0C))), _ => ("\uE895", Theme.B("Sub")) };
+            var st = Kit.Row(8, Icon(glyph, 12, color), T(_aiStatus.Text, size: 12.5, color: color, wrap: true));
+            st.Margin = new Thickness(0, 12, 0, 0);
+            c1.Children.Add(st);
+        }
+
+        UIElement model = prov == AIProvider.Gemini
+            ? T(p.GeminiModel, size: 13, color: Theme.B("Sub"))
+            : Combo(new[] { ("Claude Opus 5.5 (best)", "claude-opus-5-5"), ("Claude Sonnet 5.5", "claude-sonnet-5-5"), ("Claude Haiku 5.5 (fastest)", "claude-haiku-5-5") },
+                    () => p.ClaudeModel, v => p.ClaudeModel = v);
+        if (model is TextBlock mt) mt.FontFamily = new FontFamily("Cascadia Mono, Consolas");
+        var modelRow = PageBits.TwoCol(T("Model", size: 14), model);
+        modelRow.Margin = new Thickness(0, 14, 0, 0);
+        c1.Children.Add(modelRow);
+        body.Children.Add(Card("Prompt rewriting", c1));
+
+        // Card 2: where it's used.
+        var c2 = new StackPanel();
+        var toggle = Setting("Prompt rewriting", "Turn off to type plain text everywhere. For one dictation, start with “plain”, or press Esc while it's writing.", Switch(nameof(Prefs.PromptEnabled)));
+        toggle.Margin = new Thickness(20, 12, 20, 12);
+        c2.Children.Add(toggle);
+        foreach (var a in p.AppStyles.Where(x => x.Style == WritingStyle.Prompt).ToList())
+        {
+            c2.Children.Add(new Border { Height = 1, Background = Theme.B("Line"), Margin = new Thickness(20, 0, 0, 0) });
+            var path = _c.History.Entries.FirstOrDefault(e => string.Equals(e.Exe, a.Exe, StringComparison.OrdinalIgnoreCase) && e.AppPath != null)?.AppPath;
+            var icon = AppIcons.For(path, a.AppName, 24);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            var app = a;
+            var rm = IconBtn("\uE738", $"Stop rewriting in {a.AppName}", () => { p.AppStyles = p.AppStyles.Where(x => x.Id != app.Id).ToList(); Build(); }, 12);
+            var r = PageBits.TwoCol(Kit.Row(12, icon, T(a.AppName, size: 14)), rm);
+            r.Margin = new Thickness(20, 9, 16, 9);
+            c2.Children.Add(r);
+        }
+        c2.Children.Add(new Border { Height = 1, Background = Theme.B("Line"), Margin = new Thickness(20, 0, 0, 0) });
+        var addApp = MenuLink("Add an app", caret: false);
+        var menu = new ContextMenu();
+        foreach (var (exe, nm) in PromptCandidates())
+        {
+            var mi = new MenuItem { Header = nm };
+            mi.Click += (_, _) =>
+            {
+                p.AppStyles = p.AppStyles.Where(x => !x.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase))
+                                         .Append(new AppStyle { Exe = exe, AppName = nm, Style = WritingStyle.Prompt }).ToList();
+                Build();
+            };
+            menu.Items.Add(mi);
+        }
+        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "Dictate into an app first, or open it", IsEnabled = false });
+        addApp.Click += (_, _) => { menu.PlacementTarget = addApp; menu.IsOpen = true; };
+        var anyApps = p.AppStyles.Any(x => x.Style == WritingStyle.Prompt);
+        var foot = PageBits.TwoCol(addApp, T(anyApps ? "Short replies under six words are typed as-is" : "No apps yet", size: 12, color: Theme.B("Faint")));
+        foot.Margin = new Thickness(14, 8, 20, 8);
+        c2.Children.Add(foot);
+        body.Children.Add(Card("Where it's used", c2));
+
+        // Card 3: standing rules.
+        var rules = new TextBox { Text = p.PromptRules, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 110, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8) };
+        rules.TextChanged += (_, _) => p.PromptRules = rules.Text;
+        var c3 = Col(8, T("Standing instructions folded into every prompt, like how ambitious to be or how to verify.", "Meta", size: 12.5), rules);
+        c3.Margin = new Thickness(20);
+        body.Children.Add(Card("Always include", c3));
+
+        // Card 4: the rewrite instructions themselves, shown in full.
+        var instr = new TextBox
+        {
+            Text = p.PromptInstructions.Length == 0 ? AIRewriter.DefaultInstructions : p.PromptInstructions, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            Height = 220, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(8), FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+        var reset = Link("Reset", () => { p.PromptInstructions = ""; Build(); });
+        reset.Visibility = p.PromptInstructions.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        instr.TextChanged += (_, _) =>
+        {
+            p.PromptInstructions = instr.Text == AIRewriter.DefaultInstructions ? "" : instr.Text;
+            reset.Visibility = p.PromptInstructions.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        };
+        var c4 = Col(8, PageBits.TwoCol(T("How the rewrite is done. Leave it as is unless you want a different shape.", "Meta", size: 12.5), reset), instr);
+        c4.Margin = new Thickness(20);
+        body.Children.Add(Card("Rewrite instructions", c4));
+    }
+
+    static void Dispatcher(Func<System.Threading.Tasks.Task> f) => _ = f();
+
+    /// Apps you've dictated into, then apps with a window open now, minus ones already rewritten.
+    List<(string Exe, string Name)> PromptCandidates()
+    {
+        var seen = new HashSet<string>(_c.Prefs.AppStyles.Where(a => a.Style == WritingStyle.Prompt).Select(a => a.Exe), StringComparer.OrdinalIgnoreCase)
+            { "murmur.exe", "explorer.exe", "applicationframehost.exe" };
+        var list = new List<(string, string)>();
+        foreach (var e in _c.History.Entries)
+            if (e.Exe is { Length: > 0 } x && seen.Add(x)) list.Add((x, e.AppName ?? x));
+        foreach (var pr in System.Diagnostics.Process.GetProcesses())
+            using (pr)
+            {
+                try
+                {
+                    if (pr.MainWindowHandle == IntPtr.Zero || string.IsNullOrEmpty(pr.MainWindowTitle)) continue;
+                    var path = pr.MainModule?.FileName;
+                    if (path == null) continue;
+                    var exe = System.IO.Path.GetFileName(path).ToLowerInvariant();
+                    if (seen.Add(exe)) list.Add((exe, ForegroundApp.FriendlyName(path)));
+                }
+                catch { }
             }
-            catch (Exception e) { status.Text = "That key didn't work: " + e.Message; status.Foreground = Theme.B("Bad"); }
-        });
-        var keyRow = Kit.Row(8, key, save);
-        if (ai.HasKey(p.AiProvider)) keyRow.Children.Add(Link("Remove", () => { ai.SetKey(p.AiProvider, null); Build(); }));
-        var model = Field(p.AiProvider == AIProvider.Gemini ? p.GeminiModel : p.ClaudeModel,
-                          v => { if (p.AiProvider == AIProvider.Gemini) p.GeminiModel = v.Trim(); else p.ClaudeModel = v.Trim(); }, width: 240);
-        body.Children.Add(Group("Prompt rewriting",
-            Setting("Use the Prompt style", "Off: Prompt-style apps get the plain words.", Switch(nameof(Prefs.PromptEnabled))),
-            Setting("Provider", null, Combo(new[] { (AIProvider.Gemini.Label(), AIProvider.Gemini), (AIProvider.Claude.Label(), AIProvider.Claude) }, () => p.AiProvider, v => { p.AiProvider = v; Build(); })),
-            Setting("API key", null, Col(6, keyRow, status, Link("Get a key", () => Open(p.AiProvider.KeyUrl())))),
-            Setting("Model", null, model)));
-        var instr = Field(p.PromptInstructions, v => p.PromptInstructions = v, null, multiline: true);
-        instr.Height = 150;
-        if (p.PromptInstructions.Length == 0) Placeholder(instr, "Default: rewrite into a structured prompt, keeping every detail.");
-        var rules = Field(p.PromptRules, v => p.PromptRules = v, "e.g. Always run the tests before saying it's done.", multiline: true);
-        rules.Height = 90;
-        body.Children.Add(Group("Instructions",
-            Col(8, T("How to rewrite", weight: FontWeights.Medium), instr),
-            Col(8, T("Standing rules, added to every prompt", weight: FontWeights.Medium), rules)));
-        var tip = T("Say “plain …” at the start to skip the rewrite once, or press Esc while it's writing to type your words as spoken.", "Meta");
-        tip.Margin = new Thickness(4, 0, 0, 0);
-        body.Children.Add(tip);
+        return list.OrderBy(x => x.Item2, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
     static void Open(string url)
