@@ -72,6 +72,9 @@ enum Windows {
     private static var open: [String: NSWindow] = [:]
     private static let homeDelegate = HomeWindowDelegate()
 
+    /// Closes the welcome window (it finishes by itself once setup is done).
+    static func closeOnboarding() { open["onboarding"]?.close() }
+
     static func show(_ kind: Kind) {
         let c = Controller.shared
         let key: String, title: String, size: NSSize, view: AnyView

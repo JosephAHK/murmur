@@ -57,16 +57,22 @@ struct OnboardingView: View {
             Divider()
             Text("Hold **\(prefs.hotkey.label)** and talk; let go and the text appears where your cursor is. Double-tap to go hands-free. Esc cancels.")
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button("Done") { NSApp.keyWindow?.close(); Windows.show(.home(.home)) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!(c.micAuthorized && c.axTrusted))
-            }
         }
         .padding(28)
         .frame(width: 560)
+        // No Done button: once all three are ticked, it moves on to Home by itself after a beat to see the ticks.
+        // (Opened again from Settings with everything already set, it stays until you close it.)
+        .onChange(of: allSet) { _, ok in
+            guard ok else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                guard allSet else { return }
+                Windows.closeOnboarding()
+                Windows.show(.home(.home))
+            }
+        }
     }
+
+    private var allSet: Bool { c.micAuthorized && c.axTrusted && engines.state(prefs.engineID) == .ready }
 
     private var modelDetail: String {
         let e = engineSpec(prefs.engineID)

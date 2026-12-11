@@ -49,6 +49,15 @@ final class Controller: ObservableObject {
         p?.prepareToPlay()
         return p
     }
+    /// Settings › Sounds › Preview: the start sound, a beat, the stop sound (plays even with sounds off).
+    func previewSounds() {
+        soundQueue.async { [startSound, stopSound] in
+            startSound?.currentTime = 0; startSound?.play()
+            Thread.sleep(forTimeInterval: 0.5)
+            stopSound?.currentTime = 0; stopSound?.play()
+        }
+    }
+
     private func play(_ p: AVAudioPlayer?) {
         guard prefs.sounds, let p else { return }
         soundQueue.async { p.currentTime = 0; p.play() }

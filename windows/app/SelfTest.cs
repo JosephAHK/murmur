@@ -107,6 +107,9 @@ public static class SelfTest
         Check("raw style", TextPipeline.Process("Um, git hub status.", p, u, "t.raw"), "Um, git hub status.");
         Check("hotkey label", HotkeySpec.RightCtrl.Label, "Right Ctrl");
         Check("hotkey combo label", HotkeySpec.CtrlWin.Label, "Ctrl + Win");
+        var fresh = new Prefs { Ephemeral = true };
+        Check("fresh install: Claude desktop uses Prompt engineer", fresh.AppStyles.FirstOrDefault(x => x.Exe == "claude.exe")?.Style.Label() ?? "missing", "Prompt engineer");
+        Check("fresh install: default style", fresh.DefaultStyle.Label(), "Prompt engineer");
         Check("default hotkey label", HotkeySpec.LeftCtrlShift.Label, "Left Ctrl + Left Shift");
         Check("default hotkey: left keys match", HotkeySpec.LeftCtrlShift.ModsMatch(ModBits.LCtrl | ModBits.LShift) ? "match" : "no", "match");
         Check("default hotkey: right Shift doesn't", HotkeySpec.LeftCtrlShift.ModsMatch(ModBits.LCtrl | ModBits.RShift) ? "match" : "no", "no");

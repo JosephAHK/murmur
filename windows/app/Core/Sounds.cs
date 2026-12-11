@@ -48,6 +48,35 @@ public static class Sounds
         if (_timedPlays++ < 4) Log.Write($"sound {what}: started {Stopwatch.GetElapsedTime(requested).TotalMilliseconds:F1} ms after the request");
     }
 
+    /// `--page sound-check`: records what the speakers actually output (loopback) while each cue plays, and logs
+    /// the peak level, so "the player started" can't hide "but nothing came out".
+    public static void Check() => Queue.Post(() =>
+    {
+        try
+        {
+            using var en = new MMDeviceEnumerator();
+            var dev = en.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+            foreach (var (name, cue) in new[] { ("start", _tink), ("stop", _pop) })
+            {
+                float peak = 0;
+                using var cap = new WasapiLoopbackCapture(dev);
+                var fmt = cap.WaveFormat;
+                cap.DataAvailable += (_, e) =>
+                {
+                    if (fmt.Encoding != WaveFormatEncoding.IeeeFloat && fmt.BitsPerSample != 32) return;
+                    for (var i = 0; i + 4 <= e.BytesRecorded; i += 4) peak = Math.Max(peak, Math.Abs(BitConverter.ToSingle(e.Buffer, i)));
+                };
+                cap.StartRecording();
+                Thread.Sleep(150);
+                Play(cue);
+                Thread.Sleep(450);
+                cap.StopRecording();
+                Log.Write($"sound check {name}: device \"{dev.FriendlyName}\" loopback {fmt.SampleRate} Hz {fmt.Encoding}, peak {peak:F3}, out state {_out?.PlaybackState}, cue {cue?.Length ?? 0} samples");
+            }
+        }
+        catch (Exception e) { Log.Write($"sound check failed: {e}"); }
+    });
+
     /// Settings preview: start, a beat, stop.
     public static void Preview() => Queue.Post(() => { Play(_tink, _fallbackStart); Thread.Sleep(500); Play(_pop, _fallbackStop); });
 
@@ -63,7 +92,9 @@ public static class Sounds
             _channels = Math.Max(1, mix.Channels);
             BuildCues();
             _cue = new CueProvider(WaveFormat.CreateIeeeFloatWaveFormat(_rate, _channels));
-            var o = new WasapiOut(dev, AudioClientShareMode.Shared, true, 20);
+            // Timer-driven, not event-driven: some drivers (Realtek at 192 kHz here) never signal the event, which
+            // leaves the output "playing" silence forever.
+            var o = new WasapiOut(dev, AudioClientShareMode.Shared, false, 30);
             o.Init(_cue);
             _out = o;
         }

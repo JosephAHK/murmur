@@ -912,6 +912,15 @@ struct HistoryDetail: View {
                     actionButton("Delete", "trash", role: .destructive) { history.delete(entry.id) }
                 }
 
+                // The model's own words, before cleanup, replacements and style: shown when they differ.
+                if entry.rawText.trimmingCharacters(in: .whitespacesAndNewlines) != entry.text.trimmingCharacters(in: .whitespacesAndNewlines) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("What the model heard").font(.system(size: 12.5 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.sub)
+                        Text(entry.rawText).font(.system(size: 13.5 * Theme.scale)).foregroundStyle(Theme.sub)
+                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
                 if entry.hasAudio {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(alignment: .bottom) {
@@ -1592,14 +1601,22 @@ struct SettingsPage: View {
             }
             SettingRow(title: "Put my clipboard back after pasting") { Toggle("", isOn: $prefs.restoreClipboard).labelsHidden().toggleStyle(.switch) }
             SettingRow(title: "Show words as I talk") { Toggle("", isOn: $prefs.showPartial).labelsHidden().toggleStyle(.switch) }
-            SettingRow(title: "Sounds", divider: false) { Toggle("", isOn: $prefs.sounds).labelsHidden().toggleStyle(.switch) }
+            SettingRow(title: "Sounds", divider: false) {
+                HStack(spacing: 12) {
+                    Button("Preview") { c.previewSounds() }.buttonStyle(.link)
+                    Toggle("", isOn: $prefs.sounds).labelsHidden().toggleStyle(.switch)
+                }
+            }
         }
         SettingsCard(title: "Startup") {
             SettingRow(title: "Open Murmur when I log in") {
                 Toggle("", isOn: Binding(get: { c.launchAtLogin }, set: { c.launchAtLogin = $0 })).labelsHidden().toggleStyle(.switch)
             }
-            SettingRow(title: "Show this window when Murmur starts", divider: false) {
+            SettingRow(title: "Show this window when Murmur starts") {
                 Toggle("", isOn: $prefs.openHomeAtLaunch).labelsHidden().toggleStyle(.switch)
+            }
+            SettingRow(title: "Welcome window", detail: "Microphone, Accessibility and model setup.", divider: false) {
+                Button("Show the welcome window again") { Windows.show(.onboarding) }.buttonStyle(.link)
             }
         }
     }

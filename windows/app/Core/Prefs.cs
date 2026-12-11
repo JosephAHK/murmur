@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Linq;
 using System.Threading;
 
 namespace Murmur;
@@ -84,7 +85,17 @@ public sealed class Prefs : INotifyPropertyChanged
         new AppStyle { Exe = "slack.exe", AppName = "Slack", Style = WritingStyle.Casual },
         new AppStyle { Exe = "outlook.exe", AppName = "Outlook", Style = WritingStyle.Formal },
         new AppStyle { Exe = "windowsterminal.exe", AppName = "Windows Terminal", Style = WritingStyle.Raw },
+        new AppStyle { Exe = "claude.exe", AppName = "Claude", Style = WritingStyle.Prompt },
     };
+
+    /// Per-app styles Murmur ships with. Ones added in later versions reach existing installs once (see Load);
+    /// removing one keeps it removed.
+    static readonly AppStyle[] PreloadedAppStyles =
+    {
+        new AppStyle { Exe = "claude.exe", AppName = "Claude", Style = WritingStyle.Prompt },   // Claude desktop
+    };
+    List<string> _preloadedApps = new() { "claude.exe" };
+    public List<string> PreloadedApps { get => _preloadedApps; set => Set(ref _preloadedApps, value); }
     public List<AppStyle> AppStyles { get => _appStyles; set => Set(ref _appStyles, value); }
     WritingStyle _defaultStyle = WritingStyle.Prompt;   // "Prompt engineer": plain cleanup until an AI key is added
     public WritingStyle DefaultStyle { get => _defaultStyle; set => Set(ref _defaultStyle, value); }
@@ -168,6 +179,16 @@ public sealed class Prefs : INotifyPropertyChanged
                     // The Style page offers four defaults (Casual, Formal, Raw, Prompt engineer); the old default
                     // (Standard) moves to the new one, which cleans up the same way until an AI key is added.
                     if (p.DefaultStyle == WritingStyle.Standard) p.DefaultStyle = WritingStyle.Prompt;
+                    // Settings saved before PreloadedApps existed deserialize to the initializer's list, which would
+                    // skip the seeding below: treat a file without the key as having seen none.
+                    if (!File.ReadAllText(Paths.Settings).Contains("\"PreloadedApps\"")) p.PreloadedApps = new();
+                    foreach (var a in PreloadedAppStyles)
+                    {
+                        if (p.PreloadedApps.Contains(a.Exe, StringComparer.OrdinalIgnoreCase)) continue;
+                        if (!p.AppStyles.Any(x => string.Equals(x.Exe, a.Exe, StringComparison.OrdinalIgnoreCase)))
+                            p.AppStyles = p.AppStyles.Append(new AppStyle { Exe = a.Exe, AppName = a.AppName, Style = a.Style }).ToList();
+                        p.PreloadedApps = p.PreloadedApps.Append(a.Exe).ToList();
+                    }
                     Shared = p;
                     return;
                 }

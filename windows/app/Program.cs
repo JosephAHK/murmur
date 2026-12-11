@@ -105,6 +105,7 @@ public static class Program
                     if (req.StartsWith("simulate:")) app.Dispatcher.BeginInvoke(() => c.SimulateDictation(req.Substring(9)));
                     else if (req.StartsWith("install:")) app.Dispatcher.BeginInvoke(() => c.Engines.Install(req.Substring(8)));
                     else if (req == "gesture-test") app.Dispatcher.BeginInvoke(c.RunGestureTest);
+                    else if (req == "sound-check") app.Dispatcher.BeginInvoke(Sounds.Check);
                     else if (req == "sound-test") app.Dispatcher.BeginInvoke(async () => { Sounds.PlayStart(); await Task.Delay(600); Sounds.PlayStop(); });
                     else if (req == "tray-click-test") app.Dispatcher.BeginInvoke(shell.TrayClickTest);
                     else if (req == "menu") app.Dispatcher.BeginInvoke(shell.ShowMenu);
