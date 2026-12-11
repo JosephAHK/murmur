@@ -34,6 +34,9 @@ public static class Paths
     /// Files whose change means the engine must be reinstalled.
     static readonly string[] InstallInputs = { "requirements.txt", "models.txt", "torch.txt", "gpu.txt", "cpu.txt" };
 
+    /// Engines whose source files changed in this Prepare (an app update): they must be restarted on the new code.
+    public static readonly System.Collections.Generic.HashSet<string> ChangedEngines = new();
+
     public static void Prepare()
     {
         foreach (var d in new[] { Root, Engines, Logs, History, Cache })
@@ -50,6 +53,11 @@ public static class Paths
             if (File.Exists(dst) && File.ReadAllBytes(dst).AsSpan().SequenceEqual(data)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             var file = Path.GetFileName(dst);
+            if (File.Exists(dst))
+            {
+                var top = rel.Contains('/') ? rel[..rel.IndexOf('/')] : "*";   // shared files (engine_http.py…) affect every engine
+                ChangedEngines.Add(top);
+            }
             if (File.Exists(dst) && InstallInputs.Contains(file))
             {
                 var marker = Path.Combine(Path.GetDirectoryName(dst)!, ".installed");

@@ -90,11 +90,15 @@ public sealed class Controller : INotifyPropertyChanged
         ApplyPrefs();
         Prefs.Changed += OnPrefChanged;
 
+        // After an update, engines still running from before would serve the old code: stop those, and start them
+        // again only once the old process has let go of its port.
+        var updated = EngineSpec.All.Where(e => (Paths.ChangedEngines.Contains(e.Id) || Paths.ChangedEngines.Contains("*"))
+                                                && EngineManager.IsListening(e.Port)).ToList();
+        foreach (var e in updated) { Log.Write($"engine {e.Id} updated; restarting it"); Engines.Stop(e.Id); }
         var ok = Hotkey.Install();
         Log.Write($"hotkey hook installed={ok} key={Prefs.Hotkey.Label}");
         if (Prefs.WarmMic) Audio.Start();
-        Engines.Start(Prefs.EngineID);
-        if (Prefs.KeepAllWarm) foreach (var e in EngineSpec.All) Engines.Start(e.Id);
+        _ = StartEnginesWhenFree(updated.Select(e => e.Port).ToList());
 
         SystemEvents.SessionSwitch += (_, e) => _ui.BeginInvoke(() =>
         {
@@ -110,6 +114,13 @@ public sealed class Controller : INotifyPropertyChanged
         _housekeeping.Start();
         // UI Automation's first call is slow; pay for it now rather than on the first dictation.
         Task.Run(() => TextInserter.ReadContext(null, 2000));
+    }
+
+    async Task StartEnginesWhenFree(System.Collections.Generic.List<int> ports)
+    {
+        for (var i = 0; i < 40 && ports.Any(p => EngineManager.IsListening(p)); i++) await Task.Delay(150);
+        Engines.Start(Prefs.EngineID);
+        if (Prefs.KeepAllWarm) foreach (var e in EngineSpec.All) Engines.Start(e.Id);
     }
 
     public void Shutdown()

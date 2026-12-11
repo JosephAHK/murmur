@@ -226,7 +226,7 @@ public sealed class EngineManager
         }
     }
 
-    static bool IsListening(int port)
+    public static bool IsListening(int port)
     {
         try
         {

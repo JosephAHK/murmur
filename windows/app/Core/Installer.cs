@@ -43,6 +43,14 @@ public static class Installer
             return true;
         }
 
+        // Never downgrade: an older download opens the newer installed copy instead. Same or newer replaces it.
+        var mine = typeof(Installer).Assembly.GetName().Version ?? new Version(0, 0);
+        if (File.Exists(InstalledExe) && System.Version.TryParse(FileVersionInfo.GetVersionInfo(InstalledExe).FileVersion, out var theirs) && theirs > mine)
+        {
+            Log.Write($"installed {theirs} is newer than this {mine}; opening it instead");
+            try { Process.Start(new ProcessStartInfo(InstalledExe, args) { UseShellExecute = false, WorkingDirectory = InstallDir }); } catch { return true; }
+            return false;
+        }
         try
         {
             Directory.CreateDirectory(InstallDir);

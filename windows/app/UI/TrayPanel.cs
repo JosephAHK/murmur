@@ -41,15 +41,25 @@ public sealed class TrayPanel : Window
         Topmost = true;
         Width = 410 + 28;
         SizeToContent = SizeToContent.Height;
+        // Sharp text: the shadow is its own layer behind the panel. (An Effect on the panel itself would render
+        // every glyph through a blurred intermediate bitmap.) Everything snaps to whole pixels.
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        TextOptions.SetTextHintingMode(this, TextHintingMode.Fixed);
+        var shadow = new Border
+        {
+            Margin = new Thickness(14), Background = Brushes.White, CornerRadius = new CornerRadius(12),
+            Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Direction = 270, Opacity = 0.16 },
+        };
         _frame = new Border
         {
             Margin = new Thickness(14), Background = Brushes.White, CornerRadius = new CornerRadius(12),
             BorderBrush = Theme.B("Line"), BorderThickness = new Thickness(1), Padding = new Thickness(14),
-            Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Direction = 270, Opacity = 0.16 },
-            Child = _body, RenderTransform = _slide,
+            Child = _body,
         };
-        Content = _frame;
-        Deactivated += (_, _) => Hide();
+        Content = new Grid { Children = { shadow, _frame }, RenderTransform = _slide };
+        Deactivated += (_, _) => { _hiddenAt = DateTime.UtcNow; Hide(); };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         _refresh = new Refresher(Build);
         _c.PropertyChanged += (_, _) => { if (IsVisible) _refresh.Poke(); };
@@ -59,11 +69,18 @@ public sealed class TrayPanel : Window
         Build();
     }
 
+    DateTime _hiddenAt = DateTime.MinValue;
+
+    /// A click on the tray icon while the panel is open first closes it (it loses focus): that same click must not
+    /// open it again, or it flickers twice.
+    public bool JustHidden => (DateTime.UtcNow - _hiddenAt).TotalMilliseconds < 350;
+
     public void ShowNearTray()
     {
         _copied = false;
         Build();
         Opacity = 0;
+        Left = -32000; Top = -32000;   // measure off-screen, so it never shows at the old spot first
         Show();
         UpdateLayout();
         var wa = SystemParameters.WorkArea;
@@ -74,6 +91,7 @@ public sealed class TrayPanel : Window
         Left = Math.Max(wa.Left, Math.Min(p.X - ActualWidth / 2, wa.Right - ActualWidth));
         Top = fromBottom ? wa.Bottom - ActualHeight : wa.Top;
         Activate();
+        Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         // A quick fade and a short slide from the taskbar, like a menu-bar panel dropping open.
         var d = new Duration(TimeSpan.FromMilliseconds(140));
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
