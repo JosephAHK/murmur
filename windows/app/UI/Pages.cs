@@ -180,7 +180,7 @@ public sealed class HomePage : IPage
             (st.Status == EngineStatus.Ready ? $"{engine.Name} is ready" : $"Install {engine.Name}", st.Status == EngineStatus.Ready, () => _w.Navigate(NavPage.Models)),
             ("Dictate your first sentence", _c.History.Entries.Count > 0, () => _practice?.Focus()),
             ("Add names you use", _c.Prefs.Vocabulary.Trim().Length > 0, () => _w.Navigate(NavPage.Dictionary)),
-            ("Pick a style for your apps", _c.Prefs.DefaultStyle != WritingStyle.Standard || _c.Prefs.AppStyles.Count != 3, () => _w.Navigate(NavPage.Style)),
+            ("Pick a style for your apps", _c.Prefs.DefaultStyle != WritingStyle.Prompt || _c.Prefs.AppStyles.Count != 3, () => _w.Navigate(NavPage.Style)),
             ("Choose your shortcut", _c.Prefs.Hotkey != HotkeySpec.LeftCtrlShift, () => _w.Navigate(NavPage.Settings)),
         };
         var list = new StackPanel();
@@ -444,8 +444,12 @@ public sealed class ModelsPage : IPage
         if (st.Status == EngineStatus.Ready && dev.Length > 0) meta += " · " + dev;
         var info = Col(3, title, T(e.BestAt, size: 13, color: Theme.B("Ink")), T(meta, size: 11.5, color: Theme.B("Sub")));
         if (st.Status is EngineStatus.Installing or EngineStatus.Failed or EngineStatus.Starting)
-            info.Children.Add(T(st.Status == EngineStatus.Starting ? "Loading…" + (e.Id.StartsWith("cohere") ? " (the first start compiles GPU kernels)" : "") : st.Label,
-                                size: 11.5, color: st.Status == EngineStatus.Failed ? Theme.B("Bad") : Theme.B("Accent"), wrap: true));
+        {
+            var lt = T(st.Status == EngineStatus.Starting ? "Loading…" + (e.Id.StartsWith("cohere") ? " (the first start compiles GPU kernels)" : "") : st.Label,
+                       size: 11.5, color: st.Status == EngineStatus.Failed ? Theme.B("Bad") : Theme.B("Accent"), wrap: true);
+            lt.Margin = new Thickness(0, 3, 0, 0);
+            info.Children.Add(lt);
+        }
         Grid.SetColumn(info, 1);
         g.Children.Add(info);
 
@@ -710,12 +714,38 @@ public sealed class HistoryPage : IPage
                 var spec = installed[i];
                 if (i > 0) list.Children.Add(new Border { Height = 1, Background = Theme.B("Line") });
                 _bench.TryGetValue(spec.Id, out var r);
-                var title = Kit.Row(8, T(spec.Name, size: 13, weight: FontWeights.SemiBold));
-                if (r.Ms is { } ms) title.Children.Add(T($"{ms:F0} ms", size: 11.5, color: Theme.B("Faint")));
-                if (r.Running) title.Children.Add(T("running…", size: 11.5, color: Theme.B("Accent")));
+                var title = T(spec.Name, size: 13, weight: FontWeights.SemiBold);
                 var body = r.Failed ? T("Couldn't run this model. Check it on the Models page.", size: 13, color: Theme.B("Bad"))
                     : T(r.Text ?? (r.Running ? "" : "Not run yet"), size: 13, color: r.Text == null ? Theme.B("Faint") : Theme.B("Ink"), wrap: true);
-                list.Children.Add(new Border { Padding = new Thickness(18, 11, 18, 12), Child = Col(5, title, body) });
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(Col(5, title, body));
+                // Who won: 1 is the fastest, with its time underneath, right-aligned.
+                FrameworkElement? right = null;
+                if (r.Running) right = T("running…", size: 11.5, color: Theme.B("Accent"));
+                else if (r.Ms is { } ms)
+                {
+                    var place = _bench.Values.Where(v => v.Ms != null).Count(v => v.Ms < ms) + 1;
+                    var badge = new Border
+                    {
+                        Width = 24, Height = 24, CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Right,
+                        Background = place == 1 ? Theme.B("Accent") : Kit.Well,
+                        Child = new TextBlock { Text = place.ToString(), FontSize = 12, FontWeight = FontWeights.Bold, Foreground = place == 1 ? Brushes.White : Theme.B("Sub"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                    };
+                    var mt = T($"{ms:F0} ms", size: 11.5, color: Theme.B("Faint"));
+                    mt.HorizontalAlignment = HorizontalAlignment.Right;
+                    right = Col(4, badge, mt);
+                }
+                if (right != null)
+                {
+                    right.Margin = new Thickness(16, 0, 0, 0);
+                    right.VerticalAlignment = VerticalAlignment.Center;
+                    right.MinWidth = 56;
+                    Grid.SetColumn(right, 1);
+                    row.Children.Add(right);
+                }
+                list.Children.Add(new Border { Padding = new Thickness(18, 11, 18, 12), Child = row });
             }
             p.Children.Add(new Border { BorderBrush = Theme.B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = list });
         }
@@ -945,10 +975,17 @@ public sealed class SnippetsPage : IPage
 public sealed class StylePage : IPage
 {
     readonly Controller _c;
+    readonly MainWindow _w;
     readonly ContentControl _root = new();
     public UIElement View => _root;
 
-    public StylePage(Controller c) { _c = c; Build(); }
+    public StylePage(Controller c, MainWindow w) { _c = c; _w = w; Build(); }
+
+    static T2? FindParent<T2>(DependencyObject d) where T2 : DependencyObject
+    {
+        for (var x = d; x != null; x = VisualTreeHelper.GetParent(x)) if (x is T2 t) return t;
+        return null;
+    }
     public void Detach() { }
 
     void Build()
@@ -962,7 +999,8 @@ public sealed class StylePage : IPage
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
-        var styles = StyleInfo.All.Where(s => s != WritingStyle.Prompt || prefs.PromptEnabled).ToList();
+        // The default is one of four: Casual, Formal, Raw, Prompt.
+        var styles = new[] { WritingStyle.Casual, WritingStyle.Formal, WritingStyle.Raw, WritingStyle.Prompt }.ToList();
         for (var i = 0; i < styles.Count; i++)
         {
             if (i % 2 == 0) grid.RowDefinitions.Add(new RowDefinition());
@@ -975,14 +1013,22 @@ public sealed class StylePage : IPage
                 Child = T(s.Example(), size: 14, color: Theme.B("Ink")),
             };
             ((TextBlock)sample.Child).FontFamily = (FontFamily)Application.Current.FindResource("TitleFont");
+            var inner = Col(4, top, T(s.Detail(), size: 12.5, color: Theme.B("Sub"), wrap: true), sample);
+            if (s == WritingStyle.Prompt)
+            {
+                var edit = Link("Edit the prompt  ›", () => _w.Navigate(NavPage.Settings, "AI"));
+                edit.HorizontalAlignment = HorizontalAlignment.Left;
+                edit.Margin = new Thickness(-6, 10, 0, -6);
+                inner.Children.Add(edit);
+            }
             var card = new Border
             {
                 BorderBrush = sel ? new SolidColorBrush(Color.FromRgb(0xD9, 0xCF, 0xF5)) : Theme.B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12),
                 Background = sel ? new SolidColorBrush(Color.FromRgb(0xF4, 0xF1, 0xFD)) : Brushes.White, Padding = new Thickness(20, 16, 20, 18),
                 Margin = new Thickness(0, 0, 0, 16), Cursor = Cursors.Hand,
-                Child = Col(4, top, T(s.Detail(), size: 12.5, color: Theme.B("Sub"), wrap: true), sample),
+                Child = inner,
             };
-            card.MouseLeftButtonUp += (_, _) => { prefs.DefaultStyle = s; Build(); };
+            card.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is DependencyObject d && FindParent<Button>(d) != null) return; prefs.DefaultStyle = s; Build(); };
             Grid.SetRow(card, i / 2);
             Grid.SetColumn(card, (i % 2) * 2);
             grid.Children.Add(card);

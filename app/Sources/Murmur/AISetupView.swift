@@ -45,7 +45,7 @@ struct AISetupView: View {
                     SecureField("", text: $draft, prompt: Text("Paste your \(p == .gemini ? "Gemini" : "Claude") API key (\(p.keyHint))"))
                         .textFieldStyle(.plain).font(.system(size: 14 * Theme.scale, design: .monospaced))
                         .padding(.horizontal, 12).frame(height: 36)
-                        .background(RoundedRectangle(cornerRadius: 9).fill(Theme.panel))
+                        .inputField(9)
                         .onSubmit { test(existing: false) }
                     Button("Save & test") { test(existing: false) }.controlSize(.large).buttonStyle(.borderedProminent)
                         .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty || status == .testing)
@@ -169,7 +169,7 @@ struct AISettingsTab: View {
                 TextEditor(text: $prefs.promptRules)
                     .font(.system(size: 13.5 * Theme.scale)).scrollContentBackground(.hidden).scrollIndicators(.never)
                     .padding(8).frame(height: 110)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+                    .inputField(10)
             }
             .padding(20)
         }
@@ -185,7 +185,7 @@ struct AISettingsTab: View {
                                          set: { prefs.promptInstructions = $0 == AIRewriter.defaultInstructions ? "" : $0 }))
                     .font(.system(size: 12.5 * Theme.scale, design: .monospaced)).scrollContentBackground(.hidden).scrollIndicators(.never)
                     .padding(8).frame(height: 220)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.panel))
+                    .inputField(10)
             }
             .padding(20)
         }

@@ -26,7 +26,7 @@ public sealed class HotkeyRecorder : Border
         _c = c;
         Width = 240; Height = 32;
         CornerRadius = new CornerRadius(7);
-        Background = Kit.Well;
+        Background = Brushes.White;   // an input: white with a hairline, like the text fields
         Cursor = Cursors.Hand;
         Child = new Grid { Children = { _content } };
         _content.HorizontalAlignment = HorizontalAlignment.Center;
@@ -38,8 +38,8 @@ public sealed class HotkeyRecorder : Border
     void Render()
     {
         _content.Children.Clear();
-        BorderThickness = new Thickness(_recording ? 1.5 : 0);
-        BorderBrush = Theme.B("Accent");
+        BorderThickness = new Thickness(_recording ? 1.5 : 1);
+        BorderBrush = _recording ? Theme.B("Accent") : Theme.B("InputLine");
         if (_recording)
         {
             var live = _peak != ModBits.None ? new HotkeySpec(Normalize(_peak)) : null;
@@ -146,7 +146,7 @@ public sealed class SettingsPage : IPage
     string _tab = "General";
     public UIElement View => _root;
 
-    public SettingsPage(Controller c, MainWindow w) { _c = c; _w = w; Build(); }
+    public SettingsPage(Controller c, MainWindow w, string? tab = null) { _c = c; _w = w; if (tab != null) _tab = tab; Build(); }
     public void Detach() { }
 
     void Build()

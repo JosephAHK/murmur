@@ -265,12 +265,16 @@
         </Setter>
     </Style>
 
+    <!-- Editable fields: white with a hairline border (a grey fill with no edge reads as disabled).
+         Hover darkens the border, focus turns it purple; disabled is grey with faint text; read-only is flat. -->
+    <SolidColorBrush x:Key="InputLine" Color="#D5D5D5"/>
+    <SolidColorBrush x:Key="InputLineHover" Color="#B8B8B8"/>
     <Style TargetType="TextBox">
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         <Setter Property="FontSize" Value="13.5"/>
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-        <Setter Property="Background" Value="#EEEEEE"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="BorderBrush" Value="{StaticResource InputLine}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="9,4"/>
         <Setter Property="MinHeight" Value="34"/>
@@ -285,8 +289,20 @@
                         <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource InputLineHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsReadOnly" Value="True">
+                            <Setter TargetName="b" Property="Background" Value="#FAFAFA"/>
+                            <Setter TargetName="b" Property="BorderBrush" Value="Transparent"/>
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="b" Property="Background" Value="#F2F2F2"/>
+                            <Setter TargetName="b" Property="BorderBrush" Value="#EAEAEA"/>
+                            <Setter Property="Foreground" Value="{StaticResource Faint}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -298,14 +314,17 @@
         <Setter Property="Padding" Value="8,6"/>
         <Setter Property="MinHeight" Value="32"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{StaticResource InputLine}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="PasswordBox">
-                    <Border x:Name="b" Background="#EEEEEE" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+                    <Border x:Name="b" Background="White" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
                         <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource InputLineHover}"/>
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Accent}"/>
                         </Trigger>
@@ -317,13 +336,13 @@
 
     <!-- A flat dropdown -->
     <ControlTemplate x:Key="ComboToggle" TargetType="ToggleButton">
-        <Border x:Name="b" Background="#EEEEEE" CornerRadius="7">
+        <Border x:Name="b" Background="White" BorderBrush="{StaticResource InputLine}" BorderThickness="1" CornerRadius="7">
             <Path Data="M0,3.5 L3.5,0 L7,3.5 M0,7.5 L3.5,11 L7,7.5" Stroke="#555555" StrokeThickness="1.3" StrokeLineJoin="Round"
                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"/>
         </Border>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="b" Property="Background" Value="#E6E6E6"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource InputLineHover}"/>
             </Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>

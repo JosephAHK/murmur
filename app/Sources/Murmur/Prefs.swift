@@ -21,7 +21,7 @@ enum WritingStyle: String, Codable, CaseIterable, Identifiable {
         case .casual: return "Casual"
         case .formal: return "Formal"
         case .raw: return "Raw"
-        case .prompt: return "Prompt"
+        case .prompt: return "Prompt engineer"
         }
     }
     var detail: String {
@@ -147,7 +147,11 @@ final class Prefs: ObservableObject {
         claudeModel = d.string(forKey: "claudeModel") ?? "claude-opus-5-5"
         promptInstructions = d.string(forKey: "promptInstructions") ?? ""
         promptRules = d.string(forKey: "promptRules") ?? ""
-        defaultStyle = d.string(forKey: "defaultStyle").flatMap(WritingStyle.init(rawValue:)) ?? .standard
+        // "Prompt engineer" by default: plain cleanup until an AI key is added.
+        defaultStyle = d.string(forKey: "defaultStyle").flatMap(WritingStyle.init(rawValue:)) ?? .prompt
+        // The Style page offers four defaults (Casual, Formal, Raw, Prompt engineer); the old default (Standard)
+        // moves to the new one, which cleans up the same way until an AI key is added.
+        if defaultStyle == .standard { defaultStyle = .prompt }
         openHomeAtLaunch = d.bool(forKey: "openHomeAtLaunch")
         snippets = (d.data(forKey: "snippets")).flatMap { try? JSONDecoder().decode([Snippet].self, from: $0) } ?? [
             Snippet(trigger: "my email signature", text: "Thanks,\nSam"),

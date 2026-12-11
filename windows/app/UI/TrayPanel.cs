@@ -20,7 +20,6 @@ public sealed class TrayPanel : Window
     readonly Shell _shell;
     readonly StackPanel _body = new();
     readonly Border _frame;
-    readonly TranslateTransform _slide = new();
     readonly Refresher _refresh;
     bool _copied;
 
@@ -58,8 +57,28 @@ public sealed class TrayPanel : Window
             BorderBrush = Theme.B("Line"), BorderThickness = new Thickness(1), Padding = new Thickness(14),
             Child = _body,
         };
-        Content = new Grid { Children = { shadow, _frame }, RenderTransform = _slide };
-        Deactivated += (_, _) => { _hiddenAt = DateTime.UtcNow; Hide(); };
+        Content = new Grid { Children = { shadow, _frame } };
+        Deactivated += (_, _) =>
+        {
+            // The taskbar can take focus back a moment after the click that opened us: take it back instead of
+            // hiding, or the panel blinks out and in again.
+            if ((DateTime.UtcNow - _shownAt).TotalMilliseconds < 400)
+            {
+                Trace("deactivated early: re-activating");
+                Dispatcher.BeginInvoke(() => { Activate(); Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle); });
+                return;
+            }
+            Trace("deactivated: hide");
+            _hiddenAt = DateTime.UtcNow;
+            Hide();
+        };
+        IsVisibleChanged += (_, _) => Trace(IsVisible ? "visible" : "hidden");
+        LocationChanged += (_, _) => { if (IsVisible) Trace($"moved to {Left:F0},{Top:F0}"); };
+        SizeChanged += (_, _) =>
+        {
+            if (IsVisible) Trace($"resized to {ActualWidth:F0}x{ActualHeight:F0}");
+            if (IsVisible && _anchorBottom is { } b) Top = b - ActualHeight;   // keep the edge pinned to the taskbar
+        };
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         _refresh = new Refresher(Build);
         _c.PropertyChanged += (_, _) => { if (IsVisible) _refresh.Poke(); };
@@ -75,28 +94,44 @@ public sealed class TrayPanel : Window
     /// open it again, or it flickers twice.
     public bool JustHidden => (DateTime.UtcNow - _hiddenAt).TotalMilliseconds < 350;
 
+    DateTime _shownAt = DateTime.MinValue;
+    double? _anchorBottom;
+
+    /// Event timeline for the tray-click test (logs\panel-trace.txt); off unless a test turns it on.
+    public static System.Collections.Generic.List<string>? TraceLog;
+    static readonly System.Diagnostics.Stopwatch TraceClock = System.Diagnostics.Stopwatch.StartNew();
+    static void Trace(string e) => TraceLog?.Add($"{TraceClock.ElapsedMilliseconds,6} ms  {e}");
+
     public void ShowNearTray()
     {
+        Trace("open requested");
         _copied = false;
+        _shownAt = DateTime.UtcNow;
         Build();
+        BeginAnimation(OpacityProperty, null);
         Opacity = 0;
         Left = -32000; Top = -32000;   // measure off-screen, so it never shows at the old spot first
         Show();
         UpdateLayout();
-        var wa = SystemParameters.WorkArea;
+        // Anchor to the tray icon itself (falling back to the pointer), on that icon's screen, in this window's units.
         var pos = System.Windows.Forms.Control.MousePosition;
+        if (_shell.TrayIconRect() is { } icon) pos = new System.Drawing.Point((icon.Left + icon.Right) / 2, (icon.Top + icon.Bottom) / 2);
+        var screen = System.Windows.Forms.Screen.FromPoint(pos);
         var m = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+        var tl = m.Transform(new Point(screen.WorkingArea.Left, screen.WorkingArea.Top));
+        var br = m.Transform(new Point(screen.WorkingArea.Right, screen.WorkingArea.Bottom));
         var p = m.Transform(new Point(pos.X, pos.Y));
-        var fromBottom = p.Y > wa.Top + wa.Height / 2;
-        Left = Math.Max(wa.Left, Math.Min(p.X - ActualWidth / 2, wa.Right - ActualWidth));
-        Top = fromBottom ? wa.Bottom - ActualHeight : wa.Top;
+        var bottom = br.Y;
+        if (screen.WorkingArea.Bottom >= screen.Bounds.Bottom) bottom -= 48;   // a taskbar that doesn't reserve space
+        var fromBottom = p.Y > (tl.Y + br.Y) / 2;
+        _anchorBottom = fromBottom ? bottom : null;
+        Left = Math.Max(tl.X, Math.Min(p.X - ActualWidth / 2, br.X - ActualWidth));
+        Top = fromBottom ? bottom - ActualHeight : tl.Y;
+        Trace($"placed at {Left:F0},{Top:F0} {ActualWidth:F0}x{ActualHeight:F0}");
         Activate();
         Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-        // A quick fade and a short slide from the taskbar, like a menu-bar panel dropping open.
-        var d = new Duration(TimeSpan.FromMilliseconds(140));
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, d) { EasingFunction = ease });
-        _slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromBottom ? 8 : -8, 0, d) { EasingFunction = ease });
+        // One quick fade in, nothing else moving.
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(120))) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
 
     void Build()

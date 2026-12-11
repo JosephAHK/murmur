@@ -86,7 +86,7 @@ public sealed class Prefs : INotifyPropertyChanged
         new AppStyle { Exe = "windowsterminal.exe", AppName = "Windows Terminal", Style = WritingStyle.Raw },
     };
     public List<AppStyle> AppStyles { get => _appStyles; set => Set(ref _appStyles, value); }
-    WritingStyle _defaultStyle = WritingStyle.Standard;
+    WritingStyle _defaultStyle = WritingStyle.Prompt;   // "Prompt engineer": plain cleanup until an AI key is added
     public WritingStyle DefaultStyle { get => _defaultStyle; set => Set(ref _defaultStyle, value); }
     bool _promptEnabled = true;
     public bool PromptEnabled { get => _promptEnabled; set => Set(ref _promptEnabled, value); }
@@ -163,7 +163,14 @@ public sealed class Prefs : INotifyPropertyChanged
             if (File.Exists(Paths.Settings))
             {
                 var p = JsonSerializer.Deserialize<Prefs>(File.ReadAllText(Paths.Settings), Json);
-                if (p != null) { Shared = p; return; }
+                if (p != null)
+                {
+                    // The Style page offers four defaults (Casual, Formal, Raw, Prompt engineer); the old default
+                    // (Standard) moves to the new one, which cleans up the same way until an AI key is added.
+                    if (p.DefaultStyle == WritingStyle.Standard) p.DefaultStyle = WritingStyle.Prompt;
+                    Shared = p;
+                    return;
+                }
             }
         }
         catch (Exception e) { Log.Write($"settings unreadable ({e.Message}); using defaults"); }

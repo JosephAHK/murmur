@@ -141,6 +141,17 @@ public sealed class MainWindow : Window
         };
     }
 
+    string? _settingsTab;
+
+    /// Opens a page; for Settings, optionally on a given tab ("General", "Microphone", "Writing", "AI").
+    public void Navigate(NavPage p, string settingsTab)
+    {
+        _settingsTab = settingsTab;
+        if (Current == p && p == NavPage.Settings) { _nav[p].IsChecked = false; }
+        Navigate(p);
+        _settingsTab = null;
+    }
+
     public void Navigate(NavPage p)
     {
         if (_nav[p].IsChecked != true) { _nav[p].IsChecked = true; return; }  // Checked handler comes back here
@@ -153,8 +164,8 @@ public sealed class MainWindow : Window
             NavPage.History => new HistoryPage(_c),
             NavPage.Dictionary => new DictionaryPage(_c),
             NavPage.Snippets => new SnippetsPage(_c),
-            NavPage.Style => new StylePage(_c),
-            _ => new SettingsPage(_c, this),
+            NavPage.Style => new StylePage(_c, this),
+            _ => new SettingsPage(_c, this, _settingsTab),
         };
         _content.Content = _page.View;
     }

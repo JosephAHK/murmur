@@ -16,7 +16,7 @@ public static class StyleInfo
 {
     public static readonly WritingStyle[] All = (WritingStyle[])Enum.GetValues(typeof(WritingStyle));
 
-    public static string Label(this WritingStyle s) => s.ToString();
+    public static string Label(this WritingStyle s) => s == WritingStyle.Prompt ? "Prompt engineer" : s.ToString();
 
     public static string Detail(this WritingStyle s) => s switch
     {

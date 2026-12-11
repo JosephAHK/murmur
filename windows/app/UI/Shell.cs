@@ -86,6 +86,71 @@ public sealed class Shell
     /// Opens the right-click menu where the pointer is (for `--page menu`).
     public void ShowMenu() => TogglePanel();
 
+    // MARK: tray-click test (`Murmur.exe --page tray-click-test`)
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct NOTIFYICONIDENTIFIER { public uint cbSize; public IntPtr hWnd; public uint uID; public Guid guidItem; }
+    [System.Runtime.InteropServices.DllImport("shell32.dll")]
+    static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out Native.RECT rect);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+
+    /// Clicks Murmur's own tray icon for real (open, close, open, close) and writes the panel's event timeline to
+    /// logs\panel-trace.txt. The pointer is put back where it was.
+    public async void TrayClickTest()
+    {
+        var log = new System.Collections.Generic.List<string>();
+        try
+        {
+            var f = typeof(Forms.NotifyIcon).GetFields(BindingFlags.NonPublic | BindingFlags.Instance);
+            var win = f.First(x => typeof(Forms.NativeWindow).IsAssignableFrom(x.FieldType)).GetValue(_tray) as Forms.NativeWindow;
+            var idField = f.First(x => x.Name.Contains("id", StringComparison.OrdinalIgnoreCase) && (x.FieldType == typeof(int) || x.FieldType == typeof(uint)));
+            var nid = new NOTIFYICONIDENTIFIER
+            {
+                cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<NOTIFYICONIDENTIFIER>(),
+                hWnd = win!.Handle, uID = Convert.ToUInt32(idField.GetValue(_tray)),
+            };
+            var hr = Shell_NotifyIconGetRect(ref nid, out var r);
+            if (hr != 0) { log.Add($"tray icon not found (0x{hr:x8}); it may be in the overflow area"); return; }
+            int x = (r.Left + r.Right) / 2, y = (r.Top + r.Bottom) / 2;
+            log.Add($"tray icon at {r.Left},{r.Top}-{r.Right},{r.Bottom}");
+            Native.GetCursorPos(out var back);
+            TrayPanel.TraceLog = log;
+            foreach (var step in new[] { "click 1 (open)", "click 2 (close)", "click 3 (open)", "click 4 (close)" })
+            {
+                log.Add($"--- {step}");
+                SetCursorPos(x, y);
+                mouse_event(0x01, 0, 0, 0, UIntPtr.Zero);  // a real move, so the taskbar sees the hover
+                await System.Threading.Tasks.Task.Delay(60);
+                mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);  // left down
+                mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);  // left up
+                SetCursorPos(back.X, back.Y);
+                await System.Threading.Tasks.Task.Delay(900);
+                log.Add($"    panel visible: {_panel?.IsVisible == true}");
+            }
+        }
+        catch (Exception e) { log.Add("error: " + e.Message); }
+        finally
+        {
+            TrayPanel.TraceLog = null;
+            System.IO.File.WriteAllLines(System.IO.Path.Combine(Paths.Logs, "panel-trace.txt"), log);
+        }
+    }
+
+    /// Where the tray icon is on screen (pixels), or null if Windows won't say (e.g. it's in the overflow area).
+    public Native.RECT? TrayIconRect()
+    {
+        try
+        {
+            var f = typeof(Forms.NotifyIcon).GetFields(BindingFlags.NonPublic | BindingFlags.Instance);
+            var win = f.First(x => typeof(Forms.NativeWindow).IsAssignableFrom(x.FieldType)).GetValue(_tray) as Forms.NativeWindow;
+            var idField = f.First(x => x.Name.Contains("id", StringComparison.OrdinalIgnoreCase) && (x.FieldType == typeof(int) || x.FieldType == typeof(uint)));
+            var nid = new NOTIFYICONIDENTIFIER { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<NOTIFYICONIDENTIFIER>(), hWnd = win!.Handle, uID = Convert.ToUInt32(idField.GetValue(_tray)) };
+            return Shell_NotifyIconGetRect(ref nid, out var r) == 0 ? r : null;
+        }
+        catch { return null; }
+    }
+
     public void TogglePanel()
     {
         _panel ??= new TrayPanel(_c, this);

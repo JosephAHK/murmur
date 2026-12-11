@@ -1,0 +1,30 @@
+# Compiles both apps on every push that touches them: the macOS app on a Mac runner, the Windows app on Windows.
+name: Build
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'windows/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the macOS app
+        working-directory: app
+        run: swift build -c release
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Windows app and run its text checks
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File windows\build.ps1 -Version 1.0.0
+          $env:MURMUR_NO_SELF_INSTALL = '1'
+          $env:MURMUR_HOME = "$env:RUNNER_TEMP\murmur-home"
+          $p = Start-Process windows\dist\Murmur-1.0.0-windows-x64.exe -ArgumentList '--selftest','none' -Wait -PassThru -NoNewWindow -RedirectStandardOutput selftest.txt
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { throw "self-test failed" }

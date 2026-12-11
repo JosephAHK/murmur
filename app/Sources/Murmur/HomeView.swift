@@ -4,6 +4,15 @@ import SwiftUI
 
 // MARK: design system
 
+extension View {
+    /// An editable field: white with a hairline border, so it reads as something you can type in (a grey fill
+    /// with no edge looks disabled).
+    func inputField(_ radius: CGFloat = 9) -> some View {
+        background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.inputLine, lineWidth: 1))
+    }
+}
+
 enum Theme {
     /// One knob for the whole window's type size.
     static let scale: CGFloat = 0.9
@@ -26,6 +35,7 @@ enum Theme {
     static let accentSoft = Color(red: 0.427, green: 0.290, blue: 0.847).opacity(0.12)
     static let brand = Color(red: 0.31, green: 0.23, blue: 0.91)        // logo only
     static let good = Color(red: 0.184, green: 0.490, blue: 0.310)      // #2f7d4f
+    static let inputLine = Color(red: 0.835, green: 0.835, blue: 0.835) // #d5d5d5: the hairline around editable fields
 
     static let title = Font.system(size: 30 * Theme.scale, weight: .semibold, design: .serif)
     static let h2 = Font.system(size: 17 * Theme.scale, weight: .semibold)
@@ -443,7 +453,7 @@ struct HomeDashboard: View {
                     TextEditor(text: $practice)
                         .font(.system(size: 16 * Theme.scale)).scrollContentBackground(.hidden).padding(10)
                         .frame(height: 140)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.field))
+                        .inputField(12)
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
                     if practice.isEmpty {
                         Text("Click here, then hold the keys and talk").font(.system(size: 16 * Theme.scale)).foregroundStyle(Theme.faint)
@@ -481,7 +491,7 @@ private struct GettingStarted: View {
                             .textFieldStyle(.plain).font(.system(size: 16 * Theme.scale)).lineLimit(6...10)
                             .padding(14)
                             .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.field))
+                            .inputField(12)
                         if practice.isEmpty {
                             HStack(spacing: 6) {
                                 Text("Click here, hold").foregroundStyle(Theme.faint)
@@ -504,7 +514,7 @@ private struct GettingStarted: View {
                     step(modelReady ? "\(engineSpec(prefs.engineID).name) is ready" : "Install a model", done: modelReady) { HomeNav.shared.page = .models }
                     step("Dictate your first sentence", done: !history.entries.isEmpty || !practice.isEmpty) {}
                     step("Add names you use", done: !prefs.vocabulary.isEmpty) { HomeNav.shared.page = .dictionary }
-                    step("Pick a style for your apps", done: prefs.defaultStyle != .standard || prefs.appStyles.count > 3) { HomeNav.shared.page = .style }
+                    step("Pick a style for your apps", done: prefs.defaultStyle != .prompt || prefs.appStyles.count > 3) { HomeNav.shared.page = .style }
                     step("Choose your shortcut", done: prefs.hotkey != .rightOption, last: true) { HomeNav.shared.page = .settings }
                 }
                 .padding(.bottom, 10)
@@ -720,7 +730,7 @@ struct HistoryPage: View {
                         TextField("Search what you said", text: $search).textFieldStyle(.plain).font(.system(size: 14.5 * Theme.scale))
                     }
                     .padding(.horizontal, 12).frame(height: 34)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.well))
+                    .inputField(10)
                 }
                 .padding(.horizontal, 48).padding(.top, 46).padding(.bottom, 12)
                 ScrollView {
@@ -941,10 +951,7 @@ struct HistoryDetail: View {
         let r = results[e.id] ?? CompareResult()
         return HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(e.name).font(.system(size: 14 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.ink)
-                    if let ms = r.ms { Text("\(Int(ms)) ms").font(.system(size: 12.5 * Theme.scale).monospacedDigit()).foregroundStyle(Theme.faint) }
-                }
+                Text(e.name).font(.system(size: 14 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.ink)
                 if let t = r.text {
                     Text(t).font(.system(size: 14.5 * Theme.scale)).foregroundStyle(t == entry.text ? Theme.sub : Theme.ink).textSelection(.enabled)
                 } else if r.failed {
@@ -954,8 +961,26 @@ struct HistoryDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if r.running { ProgressView().controlSize(.small).padding(.top, 2) }
             else if r.text == nil { Button("Run") { Task { await run(e.id) } } }
+            else if let ms = r.ms {
+                // Who won: 1 is the fastest, with its time underneath.
+                VStack(alignment: .trailing, spacing: 4) {
+                    let place = rank(of: e.id)
+                    Text("\(place)").font(.system(size: 12 * Theme.scale, weight: .bold).monospacedDigit())
+                        .foregroundStyle(place == 1 ? Color.white : Theme.sub)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(place == 1 ? Theme.accent : Theme.well))
+                    Text("\(Int(ms)) ms").font(.system(size: 12.5 * Theme.scale).monospacedDigit()).foregroundStyle(Theme.faint)
+                }
+                .frame(minWidth: 56, alignment: .trailing)
+            }
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
+    }
+
+    /// 1 = fastest among the models that have finished.
+    private func rank(of id: String) -> Int {
+        let times = results.compactMap { e in e.value.ms.map { (e.key, $0) } }.sorted { $0.1 < $1.1 }
+        return (times.firstIndex { $0.0 == id } ?? 0) + 1
     }
 
     private func run(_ id: String) async {
@@ -1006,7 +1031,7 @@ struct DictionaryPage: View {
                         TextField("Add a word or name", text: $newWord)
                             .textFieldStyle(.plain).font(.system(size: 14.5 * Theme.scale))
                             .padding(.horizontal, 12).frame(width: 300, height: 36)
-                            .background(RoundedRectangle(cornerRadius: 9).fill(Theme.field))
+                            .inputField(9)
                             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.line))
                             .onSubmit(add)
                         Button("Add", action: add).controlSize(.large).disabled(newWord.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -1056,7 +1081,7 @@ struct DictionaryPage: View {
     private func field(_ b: Binding<String>, _ prompt: String) -> some View {
         TextField("", text: b, prompt: Text(prompt)).textFieldStyle(.plain).font(.system(size: 14.5 * Theme.scale))
             .padding(.horizontal, 12).frame(height: 36)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Theme.field))
+            .inputField(9)
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.line))
     }
 
@@ -1242,7 +1267,7 @@ private struct SnippetEditor: View {
                 TextField("", text: $snippet.trigger, prompt: Text("e.g. meeting link"))
                     .textFieldStyle(.plain).font(.system(size: 16 * Theme.scale, weight: .medium))
                     .padding(.horizontal, 12).frame(height: 40)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Theme.well))
+                    .inputField(9)
                 Text(clash ? "Another snippet already uses this phrase." : "Say it on its own, or as “insert …”.")
                     .font(.system(size: 12 * Theme.scale)).foregroundStyle(clash ? .orange : Theme.faint)
             }
@@ -1255,7 +1280,7 @@ private struct SnippetEditor: View {
                 TextEditor(text: $snippet.text)
                     .font(.system(size: 14.5 * Theme.scale)).scrollContentBackground(.hidden).scrollIndicators(.never)
                     .padding(10).frame(height: 220)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.well))
+                    .inputField(10)
             }
             HStack {
                 if !isNew {
@@ -1285,9 +1310,9 @@ struct StylePage: View {
         PageScroll(title: "Style", subtitle: "Write differently in each app: relaxed in chat, polished in email, untouched in code.") {
             SectionHeader(title: "Default style", detail: "Used in every app that isn't listed below. Click to choose.")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
-                ForEach(WritingStyle.allCases) { st in
+                // The default is one of four: Casual, Formal, Raw, Prompt.
+                ForEach([WritingStyle.casual, .formal, .raw, .prompt]) { st in
                     let on = prefs.defaultStyle == st
-                    Button { prefs.defaultStyle = st } label: {
                     Card(padding: 20, fill: on ? Color(red: 0.937, green: 0.918, blue: 0.992) : Theme.card) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
@@ -1301,11 +1326,23 @@ struct StylePage: View {
                                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(RoundedRectangle(cornerRadius: 10).fill(Theme.field))
                                 .padding(.top, 4)
+                            if st == .prompt {
+                                Button {
+                                    SettingsPage.initialTab = .ai
+                                    HomeNav.shared.page = .settings
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text("Edit the prompt")
+                                        Image(systemName: "chevron.right").font(.system(size: 10 * Theme.scale, weight: .semibold))
+                                    }
+                                    .font(.system(size: 13 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.accent)
+                                }
+                                .buttonStyle(.plain).padding(.top, 4)
+                            }
                         }
                     }
                     .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).focusEffectDisabled()
+                    .onTapGesture { prefs.defaultStyle = st }
                 }
             }
             Card {
@@ -1525,6 +1562,7 @@ struct SettingsPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onAppear { SettingsPage.initialTab = .general }   // a one-time jump (e.g. "Edit the prompt" → AI)
         .confirmationDialog("Delete all dictations and their recordings?", isPresented: $confirmClear) {
             Button("Delete everything", role: .destructive) { Controller.shared.history.clear() }
             Button("Cancel", role: .cancel) {}

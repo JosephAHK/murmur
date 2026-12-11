@@ -241,7 +241,7 @@ public static class Kit
         }
     }
 
-    public static readonly Brush Well = new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xEE));
+    public static readonly Brush Well = new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xEE));  // tinted wells (chips, badges), not inputs
 
     public static Border KeyCap(string key, bool small = false) => new()
     {
