@@ -4,18 +4,21 @@
 
 # Murmur
 
-**Dictation for the Mac that keeps up with you.**<br>
+**Dictation for Mac and Windows that keeps up with you.**<br>
 Hold a key, talk, let go. The text lands at your cursor about **50 ms** later.<br>
-It runs on four open speech models, entirely on your Mac.
+It runs on four open speech models, entirely on your computer.
 
-[![Download](https://img.shields.io/badge/Download-Murmur%20for%20macOS-5b45f9?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/JosephAHK/murmur/releases/latest)
+[![Download for Mac](https://img.shields.io/badge/Download-Murmur%20for%20Mac-5b45f9?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/JosephAHK/murmur/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download-Murmur%20for%20Windows-5b45f9?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/JosephAHK/murmur/releases/tag/windows-v1.0.0)
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111?logo=apple)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%E2%80%93M5-111)
 ![SwiftUI](https://img.shields.io/badge/SwiftUI-native-0a84ff?logo=swift&logoColor=white)
 ![MLX](https://img.shields.io/badge/inference-MLX-7d4cdb)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%2F%2011-111?logo=windows)
+![NVIDIA CUDA](https://img.shields.io/badge/NVIDIA-CUDA-76b900?logo=nvidia&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)
-![On-device](https://img.shields.io/badge/audio-never%20leaves%20your%20Mac-e76624)
+![On-device](https://img.shields.io/badge/audio-never%20leaves%20your%20computer-e76624)
 
 </div>
 
@@ -54,12 +57,14 @@ Murmur removes both waits:
 | Press → recording | ~1–1.5 s | **0 ms.** The mic is already open and keeps the last 300 ms |
 | Release → text (short phrase) | ~1–1.5 s | **≈ 40–50 ms** |
 | Release → text (a minute of talking) | grows with length | **≈ 100 ms.** Pauses are transcribed while you talk |
-| Where your voice goes | a server | **nowhere.** Inference runs on the Mac's GPU |
+| Where your voice goes | a server | **nowhere.** Inference runs on your Mac's or PC's GPU |
 | Price | subscription | free, MIT licensed |
 
 <p align="center"><img src="docs/states.png" alt="The floating pill: listening, hands-free, transcribing, inserted" width="100%"></p>
 
 ## Install
+
+### Mac
 
 1. **Download** the latest `Murmur-x.y.z.dmg` from [Releases](https://github.com/JosephAHK/murmur/releases/latest), open it, and drag **Murmur** into **Applications**.
 2. **Open it the first time.** Builds aren't notarized by Apple yet (see [Roadmap](#roadmap)), so macOS stops the first launch with *"Murmur" Not Opened*. Click **Done**, then either:
@@ -77,6 +82,13 @@ Then hold **right ⌥** (or any shortcut you set) and talk. The whole first run 
 
 Murmur needs an Apple Silicon Mac (M1 or later) with macOS 14 Sonoma or newer.
 It's developed and measured on an M5 with 16 GB.
+
+### Windows
+
+1. **Download** `Murmur-x.y.z-windows-x64.exe` from [Murmur for Windows](https://github.com/JosephAHK/murmur/releases/tag/windows-v1.0.0) and run it. It isn't code-signed yet, so if SmartScreen says *"Windows protected your PC"*, click **More info › Run anyway**. No admin rights needed.
+2. It **installs itself** (Start menu, desktop, *Settings › Apps*, opens at login) and the welcome window sets up the speech model, NVIDIA Parakeet, on its own. No Python, .NET or anything else to install first.
+
+Then hold **Left Ctrl + Left Shift** (or any shortcut you set) and talk. Murmur for Windows needs Windows 10 (1809+) or 11, x64; an NVIDIA GPU makes it fast, and it also runs on the CPU. Its models, latencies and details are in [windows/README.md](windows/README.md).
 
 ## Using it
 
@@ -230,7 +242,7 @@ Hover a dictation to copy it or delete it with ✕.
 | Keep the microphone ready | on | Zero wake-up delay. macOS shows the orange mic dot |
 | Audio before press / after release | 300 ms / 60 ms | So the first and last words are never cut off |
 | Transcribe while I'm still talking | on | Pause-chunking |
-| Keep recordings in History | on | Needed for replay and benchmarks. Stays on your Mac |
+| Keep recordings in History | on | Needed for replay and benchmarks. Stays on your computer |
 | Fit to cursor / remove fillers / spoken line breaks | on | |
 | Default style | Standard | Per-app overrides on the Style page |
 | My typing speed | 40 wpm | Used for "saved vs typing" |
@@ -291,6 +303,10 @@ It reports `STEP …` lines, which the app shows as install progress.
 
 ## Build from source
 
+**Windows:** one script, `windows\build.ps1`; see [windows/README.md › Build from source](windows/README.md#build-from-source).
+
+**Mac:**
+
 ```bash
 git clone https://github.com/JosephAHK/murmur && cd murmur
 engines/install.sh cohere-nano        # or parakeet, cohere-2, whisper
@@ -322,7 +338,7 @@ murmur/
 
 ## Privacy
 
-- **Audio never leaves your Mac.** Engines listen on `127.0.0.1` only and run with `HF_HUB_OFFLINE=1`.
+- **Audio never leaves your computer.** Engines listen on `127.0.0.1` only and run with `HF_HUB_OFFLINE=1`.
 - **The network is used for installs only:** `uv`, Python packages and model weights, from PyPI, GitHub and Hugging Face.
 - **History is local and yours to delete:** `history/history.json` plus raw audio in `history/audio/`.
   Delete one item with ✕ or clear everything from History or Settings › Microphone. Or turn off *Keep recordings in History*.
