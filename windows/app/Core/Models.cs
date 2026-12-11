@@ -82,6 +82,7 @@ public sealed record HotkeySpec(ModBits Mods, int Key = 0)
 {
     public static readonly ModBits[] Groups = { ModBits.Ctrl, ModBits.Alt, ModBits.Shift, ModBits.Win };
 
+    public static readonly HotkeySpec LeftCtrlShift = new(ModBits.LCtrl | ModBits.LShift);  // the default
     public static readonly HotkeySpec RightCtrl = new(ModBits.RCtrl);
     public static readonly HotkeySpec RightAlt = new(ModBits.RAlt);
     public static readonly HotkeySpec CtrlWin = new(ModBits.Ctrl | ModBits.Win);
@@ -91,7 +92,7 @@ public sealed record HotkeySpec(ModBits Mods, int Key = 0)
 
     public static readonly (string Name, HotkeySpec Spec)[] Presets =
     {
-        ("Right Ctrl", RightCtrl), ("Right Alt", RightAlt), ("Ctrl + Win", CtrlWin),
+        ("Left Ctrl + Left Shift", LeftCtrlShift), ("Right Ctrl", RightCtrl), ("Right Alt", RightAlt), ("Ctrl + Win", CtrlWin),
         ("Ctrl + Shift", CtrlShift), ("Ctrl + Space", CtrlSpace), ("Caps Lock", CapsLock),
     };
 

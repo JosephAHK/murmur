@@ -6,16 +6,22 @@ app (`app/`, `engines/`, `scripts/`) is untouched.
 
 ## Install
 
-```powershell
-powershell -ExecutionPolicy Bypass -File windows\install.ps1
-```
+1. **Download** `Murmur-x.y.z-windows-x64.exe` from [Releases](https://github.com/JosephAHK/murmur/releases)
+   (the Windows release is the one tagged `windows-v…`).
+2. **Run it.** Builds aren't code-signed yet, so Windows SmartScreen may say *"Windows protected your PC"*:
+   click **More info › Run anyway**. No admin rights are needed.
+3. It **installs itself** to `%LOCALAPPDATA%\Programs\Murmur`, adds Murmur to the Start menu and to
+   *Settings › Apps* (for uninstalling), and starts at login (turn that off in Settings › General).
+4. **Follow the welcome window.** One click installs the speech model (about 3 GB with an NVIDIA GPU).
+   Murmur sets up its own private Python with [uv](https://github.com/astral-sh/uv): you don't need Python,
+   .NET, git or anything else installed. Models, logs and history live in `%LOCALAPPDATA%\Murmur`.
 
-This builds a single self-contained `Murmur.exe` into `%LOCALAPPDATA%\Programs\Murmur`, adds a Start menu
-shortcut and starts it at login. On first run the welcome window installs a speech model in one click.
-Murmur sets up its own private Python with [uv](https://github.com/astral-sh/uv), so you don't need Python
-installed. Models, logs and history live in `%LOCALAPPDATA%\Murmur`.
+Needs Windows 10 (1809+) or 11, x64. An NVIDIA GPU makes it fast; without one, every model runs on the CPU.
 
-Needs Windows 10 or 11 (x64). An NVIDIA GPU makes it fast; without one, every model still runs on the CPU.
+To uninstall: *Settings › Apps › Murmur › Uninstall*, which also offers to delete the models and history.
+
+**Build from source instead:** `powershell -ExecutionPolicy Bypass -File windows\install.ps1` builds the exe
+(installing a user-local .NET SDK if needed) and installs it the same way.
 
 ## Using it
 

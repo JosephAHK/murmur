@@ -181,7 +181,7 @@ public sealed class HomePage : IPage
             ("Dictate your first sentence", _c.History.Entries.Count > 0, () => _practice?.Focus()),
             ("Add names you use", _c.Prefs.Vocabulary.Trim().Length > 0, () => _w.Navigate(NavPage.Dictionary)),
             ("Pick a style for your apps", _c.Prefs.DefaultStyle != WritingStyle.Standard || _c.Prefs.AppStyles.Count != 3, () => _w.Navigate(NavPage.Style)),
-            ("Choose your shortcut", _c.Prefs.Hotkey != HotkeySpec.RightCtrl, () => _w.Navigate(NavPage.Settings)),
+            ("Choose your shortcut", _c.Prefs.Hotkey != HotkeySpec.LeftCtrlShift, () => _w.Navigate(NavPage.Settings)),
         };
         var list = new StackPanel();
         list.Children.Add(Spaced(T("Get set up", "H2"), 0, 4));

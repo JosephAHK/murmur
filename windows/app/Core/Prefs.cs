@@ -30,7 +30,7 @@ public sealed class Prefs : INotifyPropertyChanged
 
     string _engineID = "parakeet";
     public string EngineID { get => _engineID; set => Set(ref _engineID, value); }
-    HotkeySpec _hotkey = HotkeySpec.RightCtrl;
+    HotkeySpec _hotkey = HotkeySpec.LeftCtrlShift;
     public HotkeySpec Hotkey { get => _hotkey; set => Set(ref _hotkey, value); }
     bool _doubleTapLock = true;
     public bool DoubleTapLock { get => _doubleTapLock; set => Set(ref _doubleTapLock, value); }

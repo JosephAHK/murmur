@@ -57,21 +57,34 @@ public sealed class Shell
         return icon;
     }
 
+    /// The right-click menu, with the icon column every Windows menu has: icons for the actions, and the tick
+    /// for the model in use.
     Forms.ContextMenuStrip BuildMenu()
     {
-        var m = new Forms.ContextMenuStrip { ShowImageMargin = false, Font = new Font("Segoe UI", 9.5f) };
+        var px = Forms.SystemInformation.SmallIconSize.Width;
+        var m = new Forms.ContextMenuStrip
+        {
+            ShowImageMargin = true, ShowCheckMargin = false, Font = new Font("Segoe UI", 9f),
+            ImageScalingSize = new System.Drawing.Size(px, px), RenderMode = Forms.ToolStripRenderMode.System,
+        };
+        var appIcon = new Icon(_idleIcon, px, px).ToBitmap();
+        var gear = Glyph('\uE713', px);
+        var history = Glyph('\uE81C', px);
+        var quit = Glyph('\uE7E8', px);
         m.Opening += (_, _) =>
         {
             m.Items.Clear();
-            m.Items.Add("Open Murmur", null, (_, _) => ShowHome());
-            m.Items.Add("Settings", null, (_, _) => ShowHome(NavPage.Settings));
+            var open = new Forms.ToolStripMenuItem("Open Murmur", appIcon, (_, _) => ShowHome()) { Font = new Font(m.Font, System.Drawing.FontStyle.Bold) };
+            m.Items.Add(open);
+            m.Items.Add(new Forms.ToolStripMenuItem("History", history, (_, _) => ShowHome(NavPage.History)));
+            m.Items.Add(new Forms.ToolStripMenuItem("Settings", gear, (_, _) => ShowHome(NavPage.Settings)));
             m.Items.Add(new Forms.ToolStripSeparator());
             foreach (var e in EngineSpec.All)
             {
                 var st = _c.Engines.State(e.Id);
                 var item = new Forms.ToolStripMenuItem(e.Name + (st.Status == EngineStatus.NotInstalled ? "  (not installed)" : ""))
                 {
-                    Checked = _c.Prefs.EngineID == e.Id,
+                    Checked = _c.Prefs.EngineID == e.Id,   // drawn in the icon column
                     Enabled = st.Status != EngineStatus.NotInstalled,
                 };
                 var id = e.Id;
@@ -79,9 +92,24 @@ public sealed class Shell
                 m.Items.Add(item);
             }
             m.Items.Add(new Forms.ToolStripSeparator());
-            m.Items.Add("Quit Murmur", null, (_, _) => Quit());
+            m.Items.Add(new Forms.ToolStripMenuItem("Quit Murmur", quit, (_, _) => Quit()));
         };
         return m;
+    }
+
+    /// A Segoe Fluent / MDL2 icon glyph as a small bitmap, in the menu's text colour.
+    static Bitmap Glyph(char glyph, int px)
+    {
+        var bmp = new Bitmap(px, px);
+        using var g = Graphics.FromImage(bmp);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        var family = new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" }
+            .FirstOrDefault(f => new System.Drawing.Text.InstalledFontCollection().Families.Any(x => x.Name == f)) ?? "Segoe UI Symbol";
+        using var font = new Font(family, px * 0.72f, GraphicsUnit.Pixel);
+        using var brush = new SolidBrush(Color.FromArgb(51, 51, 51));
+        var size = g.MeasureString(glyph.ToString(), font, PointF.Empty, StringFormat.GenericTypographic);
+        g.DrawString(glyph.ToString(), font, brush, (px - size.Width) / 2, (px - size.Height) / 2, StringFormat.GenericTypographic);
+        return bmp;
     }
 
     public void Start(bool background)
@@ -109,6 +137,10 @@ public sealed class Shell
         var text = $"Murmur · {phase}\n{e.Name}\nHold {_c.Prefs.Hotkey.Label} to talk";
         _tray.Text = text.Length > 127 ? text[..127] : text;
     }
+
+    /// Opens the right-click menu where the pointer is (for `--page menu`).
+    public void ShowMenu() =>
+        typeof(Forms.NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.NonPublic | BindingFlags.Instance)?.Invoke(_tray, null);
 
     public void TogglePanel()
     {

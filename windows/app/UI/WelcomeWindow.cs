@@ -40,7 +40,20 @@ public sealed class WelcomeWindow : Window
         _c.PropertyChanged += (_, _) => _refresh.Poke();
         _c.Audio.StateChanged += () => Dispatcher.BeginInvoke(_refresh.Poke);
         Closed += (_, _) => _c.Engines.Changed -= _refresh.Poke;
+        // The default model (Parakeet) starts installing straight away: nothing to click, nothing else downloaded.
+        if (_c.Engines.State(_c.Prefs.EngineID).Status == EngineStatus.NotInstalled) _c.Engines.Install(_c.Prefs.EngineID);
         Build();
+    }
+
+    bool _finishing;
+
+    /// Done: mark setup finished, close, open Home.
+    void Finish()
+    {
+        if (!IsLoaded) return;
+        _c.Prefs.Onboarded = true;
+        Close();
+        Shell.Current.ShowHome(NavPage.Home);
     }
 
     TextBlock W(string s, double size = 13, FontWeight? weight = null, Brush? color = null)
@@ -74,11 +87,10 @@ public sealed class WelcomeWindow : Window
             EngineStatus.Installing => st.Detail,
             EngineStatus.Starting => $"Loading {spec.Name}…",
             EngineStatus.Failed => st.Label,
-            _ => $"{spec.Name}: {spec.BestAt} About 2.5 GB, installed into its own folder; no Python needed.",
+            _ => $"Setting up {spec.Name}: about 2.5 GB, into its own folder. No Python needed.",
         };
         UIElement? modelAction = st.Status switch
         {
-            EngineStatus.NotInstalled => Btn("Install", () => _c.Engines.Install(id), accent: true),
             EngineStatus.Failed => Btn("Retry", () => _c.Engines.Install(id)),
             _ => null,
         };
@@ -88,18 +100,14 @@ public sealed class WelcomeWindow : Window
 
         _body.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A)), Margin = new Thickness(0, 6, 0, 16) });
         _body.Children.Add(W($"Hold {_c.Prefs.Hotkey.Label} and talk; let go and the text appears where your cursor is. Double-tap to go hands-free. Esc cancels."));
-        var done = new Button
+        // No button: once all three are green it moves on to Home by itself, after a beat to see the ticks.
+        if (micOk && modelOk && !_finishing)
         {
-            Content = T("Done", size: 13, weight: FontWeights.Medium, color: Fg), Width = 76, Height = 28, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0),
-            Background = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A)), Foreground = Fg,
-        };
-        done.Click += (_, _) =>
-        {
-            _c.Prefs.Onboarded = true;
-            Close();
-            Shell.Current.ShowHome(NavPage.Home);
-        };
-        _body.Children.Add(done);
+            _finishing = true;
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+            t.Tick += (_, _) => { t.Stop(); Finish(); };
+            t.Start();
+        }
     }
 
     UIElement Step(bool ok, string title, string detail, UIElement? action, bool busy = false)

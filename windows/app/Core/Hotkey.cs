@@ -11,7 +11,7 @@ public sealed class HotkeyMonitor
     /// Marks keystrokes Murmur sends itself (Ctrl+V, typed text) so the hook ignores them.
     public static readonly UIntPtr Tag = new(0x4D55524D); // "MURM"
 
-    volatile HotkeySpec _spec = HotkeySpec.RightCtrl;
+    volatile HotkeySpec _spec = HotkeySpec.LeftCtrlShift;
     public HotkeySpec Spec { get => _spec; set { if (value != _spec) { _spec = value; _isDown = false; } } }
 
     /// While the shortcut recorder is open, every key goes to RecorderSink instead (return true to swallow).

@@ -13,8 +13,18 @@ public static class Program
     [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
 
     /// Second launches ask the first to show its window, then exit.
-    const string InstanceName = "Local\\Murmur.Windows.Instance";
-    const string ShowEventName = "Local\\Murmur.Windows.Show";
+    // Per data folder, so a test copy (MURMUR_HOME) runs beside the real one.
+    static string InstanceKey
+    {
+        get
+        {
+            uint h = 2166136261;  // FNV-1a: stable across processes (string.GetHashCode isn't)
+            foreach (var ch in Paths.Root.ToLowerInvariant()) { h ^= ch; h *= 16777619; }
+            return "Local\\Murmur.Windows." + h.ToString("x8");
+        }
+    }
+    static string InstanceName => InstanceKey + ".Instance";
+    static string ShowEventName => InstanceKey + ".Show";
 
     [STAThread]
     public static int Main(string[] args)
@@ -26,6 +36,8 @@ public static class Program
             AttachConsole(-1);  // print to the terminal that started us
             Console.OutputEncoding = System.Text.Encoding.UTF8;
         }
+        if (args.Contains("--uninstall")) return Installer.Uninstall();
+        if (!selftest && !benchText && !Installer.EnsureInstalled(args)) return 0;  // handed over to the installed copy
         Paths.Prepare();
         Prefs.Load();
 
@@ -91,7 +103,9 @@ public static class Program
                     }
                     catch { }
                     if (req.StartsWith("simulate:")) app.Dispatcher.BeginInvoke(() => c.SimulateDictation(req.Substring(9)));
+                    else if (req.StartsWith("install:")) app.Dispatcher.BeginInvoke(() => c.Engines.Install(req.Substring(8)));
                     else if (req == "gesture-test") app.Dispatcher.BeginInvoke(c.RunGestureTest);
+                    else if (req == "menu") app.Dispatcher.BeginInvoke(shell.ShowMenu);
                     else if (req == "panel") app.Dispatcher.BeginInvoke(shell.TogglePanel);
                     else app.Dispatcher.BeginInvoke(() => shell.ShowHome(page));
                 }

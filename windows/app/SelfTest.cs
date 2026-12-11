@@ -107,6 +107,9 @@ public static class SelfTest
         Check("raw style", TextPipeline.Process("Um, git hub status.", p, u, "t.raw"), "Um, git hub status.");
         Check("hotkey label", HotkeySpec.RightCtrl.Label, "Right Ctrl");
         Check("hotkey combo label", HotkeySpec.CtrlWin.Label, "Ctrl + Win");
+        Check("default hotkey label", HotkeySpec.LeftCtrlShift.Label, "Left Ctrl + Left Shift");
+        Check("default hotkey: left keys match", HotkeySpec.LeftCtrlShift.ModsMatch(ModBits.LCtrl | ModBits.LShift) ? "match" : "no", "match");
+        Check("default hotkey: right Shift doesn't", HotkeySpec.LeftCtrlShift.ModsMatch(ModBits.LCtrl | ModBits.RShift) ? "match" : "no", "no");
         Check("hotkey match: right only", HotkeySpec.RightCtrl.ModsMatch(ModBits.LCtrl) ? "match" : "no", "no");
         Check("hotkey match: either side", HotkeySpec.CtrlWin.ModsMatch(ModBits.LCtrl | ModBits.RWin) ? "match" : "no", "match");
         Check("hotkey match: extra modifier", HotkeySpec.CtrlWin.ModsMatch(ModBits.LCtrl | ModBits.RWin | ModBits.LShift) ? "match" : "no", "no");

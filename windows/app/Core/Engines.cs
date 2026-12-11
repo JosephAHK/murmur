@@ -198,6 +198,8 @@ public sealed class EngineManager
         var s = State(id);
         if (s.Status is EngineStatus.Ready or EngineStatus.Starting or EngineStatus.Installing) return;
         if (!IsInstalled(id)) { SetState(id, EngineState.NotInstalled); return; }
+        // Already running (left from a previous launch, or started by hand): adopt it instead of starting a second one.
+        if (IsListening(EngineSpec.Get(id).Port)) { SetState(id, EngineState.Starting); PollAll(); return; }
         var dir = Path.Combine(Paths.Engines, id);
         var py = Path.Combine(dir, ".venv", "Scripts", "python.exe");
         var psi = new ProcessStartInfo(py) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = dir };
@@ -222,6 +224,16 @@ public sealed class EngineManager
         {
             SetState(id, new EngineState(EngineStatus.Failed, "couldn't launch python: " + e.Message));
         }
+    }
+
+    static bool IsListening(int port)
+    {
+        try
+        {
+            using var c = new System.Net.Sockets.TcpClient();
+            return c.ConnectAsync("127.0.0.1", port).Wait(150) && c.Connected;
+        }
+        catch { return false; }
     }
 
     public void Stop(string id)

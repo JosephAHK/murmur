@@ -7,6 +7,14 @@
 param([Parameter(Mandatory = $true)][string]$Engine)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# Windows PowerShell 5.1 on older Windows 10 can default to TLS 1.0, which the download servers refuse.
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+# Nothing from the user's own Python setup may leak in: no conda/venv, no PYTHON* variables, no uv config.
+foreach ($v in 'VIRTUAL_ENV', 'CONDA_PREFIX', 'PYTHONHOME', 'PYTHONPATH', 'UV_INDEX_URL', 'UV_EXTRA_INDEX_URL', 'PIP_INDEX_URL', 'UV_PYTHON') {
+    Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+}
+$env:UV_NO_CONFIG = '1'
+$env:UV_PYTHON_PREFERENCE = 'only-managed'   # always uv's own Python 3.12, never whatever is installed
 
 $Engines = $PSScriptRoot
 $Root = if ($env:MURMUR_HOME) { $env:MURMUR_HOME } else { Split-Path $Engines -Parent }
@@ -29,6 +37,7 @@ if (-not $uv) {
     $env:INSTALLER_NO_MODIFY_PATH = '1'
     Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression | Out-Null
     $uv = "$Root\bin\uv.exe"
+    if (-not (Test-Path $uv)) { throw "Couldn't install uv. Check the internet connection and try again." }
 }
 
 $gpu = -not $env:MURMUR_FORCE_CPU -and [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
