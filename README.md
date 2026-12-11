@@ -9,7 +9,7 @@ Hold a key, talk, let go. The text lands at your cursor about **50 ms** later.<b
 It runs on four open speech models, entirely on your computer.
 
 [![Download for Mac](https://img.shields.io/badge/Download-Murmur%20for%20Mac-5b45f9?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/JosephAHK/murmur/releases/latest)
-[![Download for Windows](https://img.shields.io/badge/Download-Murmur%20for%20Windows-5b45f9?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/JosephAHK/murmur/releases/tag/windows-v1.0.0)
+[![Download for Windows](https://img.shields.io/badge/Download-Murmur%20for%20Windows-5b45f9?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/JosephAHK/murmur/releases/tag/windows-v1.0.2)
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111?logo=apple)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%E2%80%93M5-111)
@@ -85,7 +85,7 @@ It's developed and measured on an M5 with 16 GB.
 
 ### Windows
 
-1. **Download** `Murmur-x.y.z-windows-x64.exe` from [Murmur for Windows](https://github.com/JosephAHK/murmur/releases/tag/windows-v1.0.0) and run it. It isn't code-signed yet, so if SmartScreen says *"Windows protected your PC"*, click **More info › Run anyway**. No admin rights needed.
+1. **Download** `Murmur-x.y.z-windows-x64.exe` from [Murmur for Windows](https://github.com/JosephAHK/murmur/releases/tag/windows-v1.0.2) and run it. It isn't code-signed yet, so if SmartScreen says *"Windows protected your PC"*, click **More info › Run anyway**. No admin rights needed.
 2. It **installs itself** (Start menu, desktop, *Settings › Apps*, opens at login) and the welcome window sets up the speech model, NVIDIA Parakeet, on its own. No Python, .NET or anything else to install first.
 
 Then hold **Left Ctrl + Left Shift** (or any shortcut you set) and talk. Murmur for Windows needs Windows 10 (1809+) or 11, x64; an NVIDIA GPU makes it fast, and it also runs on the CPU. Its models, latencies and details are in [windows/README.md](windows/README.md).
