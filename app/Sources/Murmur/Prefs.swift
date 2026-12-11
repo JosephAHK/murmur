@@ -148,10 +148,12 @@ final class Prefs: ObservableObject {
         promptInstructions = d.string(forKey: "promptInstructions") ?? ""
         promptRules = d.string(forKey: "promptRules") ?? ""
         // "Prompt engineer" by default: plain cleanup until an AI key is added.
-        defaultStyle = d.string(forKey: "defaultStyle").flatMap(WritingStyle.init(rawValue:)) ?? .prompt
         // The Style page offers four defaults (Casual, Formal, Raw, Prompt engineer); the old default (Standard)
         // moves to the new one, which cleans up the same way until an AI key is added.
-        if defaultStyle == .standard { defaultStyle = .prompt }
+        // (Worked out in a local first: a stored property can't be read before init has set them all.)
+        var style = d.string(forKey: "defaultStyle").flatMap(WritingStyle.init(rawValue:)) ?? .prompt
+        if style == .standard { style = .prompt }
+        defaultStyle = style
         openHomeAtLaunch = d.bool(forKey: "openHomeAtLaunch")
         snippets = (d.data(forKey: "snippets")).flatMap { try? JSONDecoder().decode([Snippet].self, from: $0) } ?? [
             Snippet(trigger: "my email signature", text: "Thanks,\nSam"),
