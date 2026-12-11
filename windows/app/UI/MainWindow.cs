@@ -62,7 +62,7 @@ public sealed class MainWindow : Window
         var side = new DockPanel { Margin = new Thickness(14, 22, 14, 16) };
         var logo = Row(10,
             new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Murmur;component/Assets/Murmur.png")), Width = 26, Height = 26 },
-            T("Murmur", size: 18, weight: FontWeights.Bold));
+            T("Murmur", size: 18, weight: FontWeights.Bold), VersionLink());
         logo.Margin = new Thickness(10, 0, 0, 24);
         DockPanel.SetDock(logo, Dock.Top);
         side.Children.Add(logo);
@@ -115,6 +115,24 @@ public sealed class MainWindow : Window
         UpdateFooter();
         _nav[NavPage.Home].IsChecked = true;
         Closed += (_, _) => _page?.Detach();
+    }
+
+    /// The app's version in small grey type next to the name; click it for the releases page.
+    static UIElement VersionLink()
+    {
+        var v = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "";
+        var t = new TextBlock
+        {
+            Text = v, FontSize = 11, Foreground = Theme.B("Faint"), VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(-4, 0, 0, 3), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = "Murmur releases on GitHub",
+        };
+        t.MouseEnter += (_, _) => { t.Foreground = Theme.B("Accent"); t.TextDecorations = TextDecorations.Underline; };
+        t.MouseLeave += (_, _) => { t.Foreground = Theme.B("Faint"); t.TextDecorations = null; };
+        t.MouseLeftButtonUp += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/JosephAHK/murmur/releases") { UseShellExecute = true }); } catch { }
+        };
+        return t;
     }
 
     void UpdateFooter()

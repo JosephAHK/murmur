@@ -33,11 +33,11 @@ public static class Sounds
         var sw = Stopwatch.StartNew();
         Open();
         Play(_silence);   // wake the output now, so the first real cue doesn't pay for it
-        Log.Write($"sounds ready in {sw.ElapsedMilliseconds} ms ({(_out != null ? $"WASAPI {_rate} Hz" : "fallback")})");
+        Log.Write($"sounds ready in {sw.ElapsedMilliseconds} ms (PlaySound, preloaded)");
     });
 
-    public static void PlayStart() { var t = Stopwatch.GetTimestamp(); Queue.Post(() => Timed("start", t, () => Play(_tink, fallback: _fallbackStart))); }
-    public static void PlayStop() { var t = Stopwatch.GetTimestamp(); Queue.Post(() => Timed("stop", t, () => Play(_pop, fallback: _fallbackStop))); }
+    public static void PlayStart() { var t = Stopwatch.GetTimestamp(); Queue.Post(() => Timed("start", t, () => Play(_tink, _fallbackStart))); }
+    public static void PlayStop() { var t = Stopwatch.GetTimestamp(); Queue.Post(() => Timed("stop", t, () => Play(_pop, _fallbackStop))); }
 
     static int _timedPlays;
 
@@ -68,10 +68,10 @@ public static class Sounds
                 };
                 cap.StartRecording();
                 Thread.Sleep(150);
-                Play(cue);
+                Play(cue, cue == _pop ? _fallbackStop : _fallbackStart);
                 Thread.Sleep(450);
                 cap.StopRecording();
-                Log.Write($"sound check {name}: device \"{dev.FriendlyName}\" loopback {fmt.SampleRate} Hz {fmt.Encoding}, peak {peak:F3}, out state {_out?.PlaybackState}, cue {cue?.Length ?? 0} samples");
+                Log.Write($"sound check {name}: device \"{dev.FriendlyName}\" peak {peak:F3}");
             }
         }
         catch (Exception e) { Log.Write($"sound check failed: {e}"); }
@@ -80,55 +80,30 @@ public static class Sounds
     /// Settings preview: start, a beat, stop.
     public static void Preview() => Queue.Post(() => { Play(_tink, _fallbackStart); Thread.Sleep(500); Play(_pop, _fallbackStop); });
 
+    /// Builds the cues and their players once. Windows' own PlaySound (from memory) plays them: a shared WASAPI
+    /// stream was faster to start but went silent on some drivers (Realtek at 192 kHz here), and a cue nobody hears
+    /// is worse than one that starts a few milliseconds later.
     static void Open()
     {
-        try
-        {
-            using var en = new MMDeviceEnumerator();
-            var dev = en.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
-            _deviceId = dev.ID;
-            var mix = dev.AudioClient.MixFormat;
-            _rate = mix.SampleRate;
-            _channels = Math.Max(1, mix.Channels);
-            BuildCues();
-            _cue = new CueProvider(WaveFormat.CreateIeeeFloatWaveFormat(_rate, _channels));
-            // Timer-driven, not event-driven: some drivers (Realtek at 192 kHz here) never signal the event, which
-            // leaves the output "playing" silence forever.
-            var o = new WasapiOut(dev, AudioClientShareMode.Shared, false, 30);
-            o.Init(_cue);
-            _out = o;
-        }
-        catch (Exception e)
-        {
-            Log.Write($"sound output unavailable ({e.Message}); using PlaySound");
-            _out = null;
-            if (_tink == null) { _rate = 44100; _channels = 1; BuildCues(); }
-            _fallbackStart ??= Wav(_tink!);
-            _fallbackStop ??= Wav(_pop!);
-        }
+        if (_fallbackStart != null) return;
+        _rate = 44100; _channels = 1;
+        BuildCues();
+        _fallbackStart = Wav(_tink!);
+        _fallbackStop = Wav(_pop!);
+        _silent = Wav(_silence!);
     }
+
+    static SoundPlayer? _silent;
 
     static void Play(float[]? cue, SoundPlayer? fallback = null)
     {
-        if (cue == null) { Open(); return; }
+        Open();
         try
         {
-            // The default speaker changed (headphones plugged in): reopen on the new one.
-            using (var en = new MMDeviceEnumerator())
-                if (_out != null && en.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console).ID != _deviceId) { _out.Dispose(); _out = null; }
-            if (_out == null) Open();
-            if (_out == null) { fallback?.Play(); return; }
-            _out.Stop();
-            _cue!.Start(cue);
-            _out.Play();
+            if (cue == _silence) { _silent?.Play(); return; }
+            (fallback ?? (cue == _pop ? _fallbackStop : _fallbackStart))?.Play();
         }
-        catch (Exception e)
-        {
-            Log.Write($"sound play failed ({e.Message}); reopening");
-            try { _out?.Dispose(); } catch { }
-            _out = null;
-            try { (fallback ?? Wav(cue))?.Play(); } catch { }
-        }
+        catch (Exception e) { Log.Write($"sound play failed: {e.Message}"); }
     }
 
     // MARK: the cues
