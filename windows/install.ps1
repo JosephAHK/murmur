@@ -1,6 +1,6 @@
 # Builds Murmur for Windows as a single self-contained .exe and installs it for the current user.
 #   powershell -ExecutionPolicy Bypass -File windows\install.ps1
-# Installs to %LOCALAPPDATA%\Programs\Murmur, adds a Start menu shortcut and starts it at login.
+# Installs to %LOCALAPPDATA%\Programs\Murmur, adds Start menu and desktop shortcuts and starts it at login.
 # Speech models are installed from inside the app (one click), into %LOCALAPPDATA%\Murmur.
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -34,6 +34,8 @@ $exe = Join-Path $dest 'Murmur.exe'
 $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Murmur.lnk'
 $sh = New-Object -ComObject WScript.Shell
 $sc = $sh.CreateShortcut($lnk); $sc.TargetPath = $exe; $sc.WorkingDirectory = $dest; $sc.Description = 'Hold a key, talk, let go.'; $sc.Save()
+$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Murmur.lnk'
+$sc = $sh.CreateShortcut($desk); $sc.TargetPath = $exe; $sc.WorkingDirectory = $dest; $sc.Description = 'Hold a key, talk, let go.'; $sc.Save()
 
 # Open at login (turn off in Settings > General)
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Murmur -Value "`"$exe`" --background"

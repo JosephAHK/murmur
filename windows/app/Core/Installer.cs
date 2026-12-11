@@ -28,6 +28,7 @@ public static class Installer
     static string Version => typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
 
     static string ShortcutPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Murmur.lnk");
+    static string DesktopShortcutPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Murmur.lnk");
 
     /// Returns false when this process handed over to the installed copy and should exit.
     public static bool EnsureInstalled(string[] args)
@@ -110,10 +111,23 @@ public static class Installer
                 k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 k.SetValue("EstimatedSize", (int)(new FileInfo(InstalledExe).Length / 1024), RegistryValueKind.DWord);
             }
-            // Dictation only works while Murmur runs: on by default, off any time in Settings › General.
-            if (firstInstall)
-                using (var run = Registry.CurrentUser.CreateSubKey(RunKey))
-                    run.SetValue("Murmur", $"\"{InstalledExe}\" --background");
+            // Desktop icon and startup are added once per install (remembered in the uninstall entry), so deleting the
+            // icon or turning off "Open at login" isn't undone on the next launch.
+            using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
+            {
+                if (k.GetValue("DesktopIconAdded") == null)
+                {
+                    if (!File.Exists(DesktopShortcutPath)) CreateShortcut(DesktopShortcutPath, InstalledExe, "Hold a key, talk, let go.");
+                    k.SetValue("DesktopIconAdded", 1, RegistryValueKind.DWord);
+                }
+                // Dictation only works while Murmur runs: on by default, off any time in Settings › General.
+                if (k.GetValue("StartupAdded") == null)
+                {
+                    using (var run = Registry.CurrentUser.CreateSubKey(RunKey))
+                        run.SetValue("Murmur", $"\"{InstalledExe}\" --background");
+                    k.SetValue("StartupAdded", 1, RegistryValueKind.DWord);
+                }
+            }
         }
         catch (Exception e) { Log.Write($"register: {e.Message}"); }
     }
@@ -165,6 +179,7 @@ public static class Installer
             try { using var run = Registry.CurrentUser.OpenSubKey(RunKey, true); run?.DeleteValue("Murmur", false); } catch { }
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
             try { File.Delete(ShortcutPath); } catch { }
+            try { File.Delete(DesktopShortcutPath); } catch { }
         }
         if (answer == MessageBoxResult.Yes)
         {
