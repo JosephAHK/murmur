@@ -39,7 +39,9 @@ final class Recorder {
 
     private static let frame = 320                 // 20 ms
     private static let minChunkSamples = 4 * rate  // don't cut before 4 s of audio
-    private static let pauseFrames = 17            // 340 ms of silence = a pause
+    // 600 ms of silence = a pause. Breaths and thinking pauses inside a sentence run 300-500 ms;
+    // cutting there made the model close a sentence mid-thought ("pump out. As many reps").
+    private static let pauseFrames = 30
     private static let forceCutSamples = 25 * rate // cut at the quietest point if no pause by 25 s
 
     func feed(_ s: [Float]) {
@@ -189,14 +191,14 @@ final class ChunkPipeline {
         tail = Task { [weak self] in
             await prev?.value
             guard let self else { return }
-            let context = self.lock.withLock { self.texts.joined(separator: " ") }
+            let context = self.lock.withLock { TextPipeline.joinChunks(self.texts) }
             do {
                 let r = try await self.transcribe(audio, context)
                 self.lock.withLock {
                     if !r.text.isEmpty { self.texts.append(r.text) }
                     self.engineMs = r.engineMs  // the last chunk's time is what you wait for
                 }
-                self.onPartial?(self.lock.withLock { self.texts.joined(separator: " ") })
+                self.onPartial?(self.lock.withLock { TextPipeline.joinChunks(self.texts) })
             } catch {
                 self.lock.withLock { self.error = error.localizedDescription }
             }
@@ -207,6 +209,6 @@ final class ChunkPipeline {
     func finish() async -> String {
         let t = lock.withLock { tail }
         await t?.value
-        return lock.withLock { texts.joined(separator: " ") }
+        return lock.withLock { TextPipeline.joinChunks(texts) }
     }
 }

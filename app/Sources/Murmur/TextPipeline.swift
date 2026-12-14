@@ -108,6 +108,39 @@ enum TextPipeline {
         return t
     }
 
+    // Each chunk is transcribed on its own, so the model ends it with a period even when the
+    // pause was mid-sentence. These words almost never start a sentence, or end one.
+    private static let continuesSentence: Set<String> = [
+        "and", "or", "nor", "as", "because", "until", "unless", "than", "which", "whose", "whom",
+        "including", "especially", "rather", "plus", "of",
+    ]
+    private static let cannotEndSentence: Set<String> = [
+        "the", "a", "an", "and", "or", "but", "to", "of", "with", "for", "from", "in", "into", "on", "at", "by",
+        "my", "your", "our", "their", "his", "her", "its", "is", "are", "was", "were", "be", "will", "would",
+        "can", "could", "should", "very", "if", "because", "than",
+    ]
+
+    /// Joins chunk transcripts, undoing the period and capital a chunk cut put mid-sentence.
+    static func joinChunks(_ parts: [String]) -> String {
+        var out = ""
+        for part in parts {
+            let next = part.trimmingCharacters(in: .whitespaces)
+            if next.isEmpty { continue }
+            if out.isEmpty { out = next; continue }
+            out = seam(out, next)
+        }
+        return out
+    }
+
+    static func seam(_ prev: String, _ next: String) -> String {
+        guard prev.hasSuffix("."), !prev.hasSuffix(".."), let f = next.first, f.isUppercase else { return prev + " " + next }
+        let lastWord = String(prev.dropLast().reversed().prefix { $0.isLetter || $0 == "'" || $0 == "’" }.reversed()).lowercased()
+        let firstWord = String(next.prefix { $0.isLetter || $0 == "'" || $0 == "’" })
+        guard continuesSentence.contains(firstWord.lowercased()) || cannotEndSentence.contains(lastWord) else { return prev + " " + next }
+        let keepCap = pronounI.contains(firstWord) || firstWord.dropFirst().contains { $0.isUppercase }
+        return String(prev.dropLast()) + " " + (keepCap ? next : f.lowercased() + next.dropFirst())
+    }
+
     static func applyReplacements(_ s: String, _ reps: [Replacement]) -> String {
         var t = s
         for r in reps where !r.from.trimmingCharacters(in: .whitespaces).isEmpty {
