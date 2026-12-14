@@ -122,21 +122,42 @@ enum TextPipeline {
 
     /// Joins chunk transcripts, undoing the period and capital a chunk cut put mid-sentence.
     static func joinChunks(_ parts: [String]) -> String {
-        var out = ""
-        for part in parts {
-            let next = part.trimmingCharacters(in: .whitespaces)
-            if next.isEmpty { continue }
-            if out.isEmpty { out = next; continue }
-            out = seam(out, next)
-        }
-        return out
+        parts.reduce("") { seam($0, $1) }
     }
 
-    static func seam(_ prev: String, _ next: String) -> String {
+    private static func word(_ s: Substring) -> String { String(s.prefix { $0.isLetter || $0.isNumber || $0 == "'" || $0 == "’" }) }
+    private static func lastWord(_ s: String) -> String { String(word(Substring(s.dropLast().reversed())).reversed()) }
+
+    /// The model ended `prev` with a period and started `next` with a capital, and the word lists
+    /// can't tell whether that's a real sentence end: worth hearing the audio across the cut.
+    static func seamNeedsAudio(_ prev: String, _ next: String) -> Bool {
+        let next = next.trimmingCharacters(in: .whitespaces)
+        guard prev.hasSuffix("."), !prev.hasSuffix(".."), let f = next.first, f.isUppercase else { return false }
+        return !continuesSentence.contains(word(Substring(next)).lowercased()) && !cannotEndSentence.contains(lastWord(prev).lowercased())
+    }
+
+    /// In a transcript of the audio across the cut, is `prev`'s last word followed by `next`'s first
+    /// with no sentence end between? nil if the window doesn't contain the pair.
+    static func heardContinuous(_ window: String, _ prev: String, _ next: String) -> Bool? {
+        let a = lastWord(prev).lowercased(), b = word(Substring(next.trimmingCharacters(in: .whitespaces))).lowercased()
+        guard !a.isEmpty, !b.isEmpty else { return nil }
+        let tokens = window.split(whereSeparator: \.isWhitespace)
+        for i in stride(from: tokens.count - 2, through: 0, by: -1) {
+            let t = tokens[i].drop { !$0.isLetter && !$0.isNumber }
+            guard word(t).lowercased() == a, word(tokens[i + 1].drop { !$0.isLetter && !$0.isNumber }).lowercased() == b else { continue }
+            return !t.contains { ".!?".contains($0) }
+        }
+        return nil
+    }
+
+    static func seam(_ prev: String, _ next: String, heardContinuous: Bool? = nil) -> String {
+        let next = next.trimmingCharacters(in: .whitespaces)
+        if next.isEmpty { return prev }
+        if prev.isEmpty { return next }
         guard prev.hasSuffix("."), !prev.hasSuffix(".."), let f = next.first, f.isUppercase else { return prev + " " + next }
-        let lastWord = String(prev.dropLast().reversed().prefix { $0.isLetter || $0 == "'" || $0 == "’" }.reversed()).lowercased()
-        let firstWord = String(next.prefix { $0.isLetter || $0 == "'" || $0 == "’" })
-        guard continuesSentence.contains(firstWord.lowercased()) || cannotEndSentence.contains(lastWord) else { return prev + " " + next }
+        let firstWord = word(Substring(next))
+        let merge = continuesSentence.contains(firstWord.lowercased()) || cannotEndSentence.contains(lastWord(prev).lowercased()) || heardContinuous == true
+        guard merge else { return prev + " " + next }
         let keepCap = pronounI.contains(firstWord) || firstWord.dropFirst().contains { $0.isUppercase }
         return String(prev.dropLast()) + " " + (keepCap ? next : f.lowercased() + next.dropFirst())
     }

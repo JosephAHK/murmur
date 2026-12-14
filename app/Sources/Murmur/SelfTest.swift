@@ -63,6 +63,11 @@ enum SelfTest {
         check("chunk seam: real sentence", TextPipeline.joinChunks(["Put the weight back.", "Tell your brain to stop."]), "Put the weight back. Tell your brain to stop.")
         check("chunk seam: keeps I", TextPipeline.joinChunks(["We tried it and.", "I liked it."]), "We tried it and I liked it.")
         check("chunk seam: question", TextPipeline.joinChunks(["Is it done?", "And who sent it?"]), "Is it done? And who sent it?")
+        let c1 = "If you're doing it for aesthetics, just be careful to not train.", c2 = "Your legs too much and focus more on a V taper."
+        check("chunk seam: needs audio", String(TextPipeline.seamNeedsAudio(c1, c2)), "true")
+        check("chunk seam: heard across", String(describing: TextPipeline.heardContinuous("To not train your legs too much.", c1, c2)), "Optional(true)")
+        check("chunk seam: heard a stop", String(describing: TextPipeline.heardContinuous("Put the weight back. Tell your brain", "Put the weight back.", "Tell your brain.")), "Optional(false)")
+        check("chunk seam: heard merge", TextPipeline.seam(c1, c2, heardContinuous: true), "If you're doing it for aesthetics, just be careful to not train your legs too much and focus more on a V taper.")
         check("plain prefix", Controller.plainPrefix("Plain, git push origin main.") ?? "", "Git push origin main.")
         check("literally prefix", Controller.plainPrefix("Literally just say hi") ?? "", "Just say hi")
         check("no prefix", Controller.plainPrefix("Make it a prompt please") ?? "nil", "nil")

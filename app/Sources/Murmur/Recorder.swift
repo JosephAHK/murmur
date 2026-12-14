@@ -173,12 +173,16 @@ final class Recorder {
 final class ChunkPipeline {
     private let lock = NSLock()
     private var tail: Task<Void, Never>?
-    private var texts: [String] = []
+    private var text = ""
+    private var lastAudio: [Float] = []
     private(set) var engineMs: Double = 0
     private(set) var error: String?
     private(set) var chunkCount = 0
     let transcribe: ([Float], String) async throws -> TranscribeResult
     var onPartial: ((String) -> Void)?
+
+    /// Audio each side of a cut that the seam check hears.
+    private static let seamSamples = 2 * Recorder.rate
 
     init(transcribe: @escaping ([Float], String) async throws -> TranscribeResult) {
         self.transcribe = transcribe
@@ -191,14 +195,24 @@ final class ChunkPipeline {
         tail = Task { [weak self] in
             await prev?.value
             guard let self else { return }
-            let context = self.lock.withLock { TextPipeline.joinChunks(self.texts) }
+            let (context, before) = self.lock.withLock { (self.text, self.lastAudio) }
             do {
                 let r = try await self.transcribe(audio, context)
+                var heard: Bool?
+                if TextPipeline.seamNeedsAudio(context, r.text), !before.isEmpty {
+                    // The model closed a sentence at the cut. Hear the audio across it to tell a real
+                    // sentence end from a pause mid-sentence.
+                    let window = Array(before.suffix(Self.seamSamples)) + Array(audio.prefix(Self.seamSamples))
+                    if let w = try? await self.transcribe(window, "") {
+                        heard = TextPipeline.heardContinuous(w.text, context, r.text)
+                    }
+                }
                 self.lock.withLock {
-                    if !r.text.isEmpty { self.texts.append(r.text) }
+                    if !r.text.isEmpty { self.text = TextPipeline.seam(self.text, r.text, heardContinuous: heard) }
+                    self.lastAudio = audio
                     self.engineMs = r.engineMs  // the last chunk's time is what you wait for
                 }
-                self.onPartial?(self.lock.withLock { TextPipeline.joinChunks(self.texts) })
+                self.onPartial?(self.lock.withLock { self.text })
             } catch {
                 self.lock.withLock { self.error = error.localizedDescription }
             }
@@ -209,6 +223,6 @@ final class ChunkPipeline {
     func finish() async -> String {
         let t = lock.withLock { tail }
         await t?.value
-        return lock.withLock { TextPipeline.joinChunks(texts) }
+        return lock.withLock { text }
     }
 }
