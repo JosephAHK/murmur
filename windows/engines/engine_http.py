@@ -68,10 +68,12 @@ def serve(engine: str, model_name: str, port: int, load, transcribe, device=lamb
         try:
             t = time.perf_counter()
             holder["state"] = load()
-            # Warm up across clip lengths: first calls compile kernels and size caches.
+            # Warm up across clip lengths: first calls compile kernels and size caches. Odd lengths matter:
+            # whole seconds alone left a compiled decoder guard (encoder length vs 8/64 frames) that a
+            # 1.2 s clip broke later, costing a ~75 s recompile in the middle of a dictation.
             rng = np.random.default_rng(0)
-            for secs in (1, 3, 6, 10, 20, 1, 6):
-                noise = (rng.standard_normal(SAMPLE_RATE * secs) * 0.05).astype(np.float32)
+            for secs in (1, 3, 6, 10, 20, 1.2, 2.7, 4.3, 7.9, 1, 6):
+                noise = (rng.standard_normal(int(SAMPLE_RATE * secs)) * 0.05).astype(np.float32)
                 transcribe(holder["state"], noise, {"language": "en", "mode": "clean", "prompt": ""})
             status["device"] = device(holder["state"])
             status["ready"] = True

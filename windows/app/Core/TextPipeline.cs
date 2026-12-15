@@ -67,6 +67,7 @@ public static class TextPipeline
         if (prefs.SpokenCommands) t = SpokenCommands(t);
         if (prefs.RemoveFillers && !prefs.Verbatim) t = RemoveFillers(t);
         if (prefs.FewerCommas && !prefs.Verbatim) t = FewerCommas(t);
+        if (prefs.NumbersAsDigits && !prefs.Verbatim) t = Numbers.ToDigits(t);
         t = ApplyReplacements(t, prefs.Replacements);
         t = Tidy(t);
         var protectedWords = new HashSet<string>(prefs.Replacements.Select(r => r.To).Concat(prefs.VocabularyWords));

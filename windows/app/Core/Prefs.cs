@@ -53,6 +53,8 @@ public sealed class Prefs : INotifyPropertyChanged
     public bool RemoveFillers { get => _removeFillers; set => Set(ref _removeFillers, value); }
     bool _fewerCommas = true;
     public bool FewerCommas { get => _fewerCommas; set => Set(ref _fewerCommas, value); }
+    bool _numbersAsDigits = true;
+    public bool NumbersAsDigits { get => _numbersAsDigits; set => Set(ref _numbersAsDigits, value); }
     bool _smartSpacing = true;
     public bool SmartSpacing { get => _smartSpacing; set => Set(ref _smartSpacing, value); }
     bool _spokenCommands = true;

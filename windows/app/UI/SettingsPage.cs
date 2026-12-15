@@ -245,6 +245,7 @@ public sealed class SettingsPage : IPage
             Setting("Fit to cursor", "Adds a space after a word, and capitalizes only at the start of a sentence.", Switch(nameof(Prefs.SmartSpacing))),
             Setting("Remove “um” and “uh”", null, Switch(nameof(Prefs.RemoveFillers))),
             Setting("Fewer commas", "Drops the commas a model adds for pauses (“Okay, so, …”). Lists keep theirs.", Switch(nameof(Prefs.FewerCommas))),
+            Setting("Numbers as digits", "“October twenty eighth” → “October 28th”, “twenty five percent” → “25%”.", Switch(nameof(Prefs.NumbersAsDigits))),
             Setting("Spoken line breaks", "Say “new line” or “new paragraph”.", Switch(nameof(Prefs.SpokenCommands))),
             Setting("Verbatim", "Keep every word as spoken, fillers and all.", Switch(nameof(Prefs.Verbatim)))));
         var more = Kit.Row(4, Link("Dictionary", () => _w.Navigate(NavPage.Dictionary)), Link("Snippets", () => _w.Navigate(NavPage.Snippets)), Link("Styles per app", () => _w.Navigate(NavPage.Style)));
