@@ -155,6 +155,67 @@ public static class TextPipeline
         return t;
     }
 
+    // Each chunk is transcribed on its own, so the model ends it with a period even when the
+    // pause was mid-sentence. These words almost never start a sentence, or end one.
+    static readonly HashSet<string> ContinuesSentence = new()
+    {
+        "and", "or", "nor", "as", "because", "until", "unless", "than", "which", "whose", "whom",
+        "including", "especially", "rather", "plus", "of",
+    };
+    static readonly HashSet<string> CannotEndSentence = new()
+    {
+        "the", "a", "an", "and", "or", "but", "to", "of", "with", "for", "from", "in", "into", "on", "at", "by",
+        "my", "your", "our", "their", "his", "her", "its", "is", "are", "was", "were", "be", "will", "would",
+        "can", "could", "should", "very", "if", "because", "than",
+    };
+
+    /// Joins chunk transcripts, undoing the period and capital a chunk cut put mid-sentence.
+    public static string JoinChunks(IEnumerable<string> parts) => parts.Aggregate("", (a, b) => Seam(a, b));
+
+    static bool WordChar(char c) => char.IsLetterOrDigit(c) || c == '\'' || c == '’';
+    static string SeamWord(string s) => new(s.TakeWhile(WordChar).ToArray());
+    static string LastWord(string s) => new(s[..^1].Reverse().TakeWhile(WordChar).Reverse().ToArray());
+    static bool EndsWithPeriod(string s) => s.EndsWith('.') && !s.EndsWith("..");
+
+    /// The model ended `prev` with a period and started `next` with a capital, and the word lists
+    /// can't tell whether that's a real sentence end: worth hearing the audio across the cut.
+    public static bool SeamNeedsAudio(string prev, string next)
+    {
+        next = next.Trim(' ', '\t');
+        if (!EndsWithPeriod(prev) || next.Length == 0 || !char.IsUpper(next[0])) return false;
+        return !ContinuesSentence.Contains(SeamWord(next).ToLowerInvariant()) && !CannotEndSentence.Contains(LastWord(prev).ToLowerInvariant());
+    }
+
+    /// In a transcript of the audio across the cut, is `prev`'s last word followed by `next`'s first
+    /// with no sentence end between? null if the window doesn't contain the pair.
+    public static bool? HeardContinuous(string window, string prev, string next)
+    {
+        var a = prev.Length > 0 ? LastWord(prev).ToLowerInvariant() : "";
+        var b = SeamWord(next.Trim(' ', '\t')).ToLowerInvariant();
+        if (a.Length == 0 || b.Length == 0) return null;
+        var tokens = window.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                           .Select(t => new string(t.SkipWhile(c => !char.IsLetterOrDigit(c)).ToArray())).ToArray();
+        for (var i = tokens.Length - 2; i >= 0; i--)
+        {
+            if (SeamWord(tokens[i]).ToLowerInvariant() != a || SeamWord(tokens[i + 1]).ToLowerInvariant() != b) continue;
+            return !tokens[i].Any(c => c is '.' or '!' or '?');
+        }
+        return null;
+    }
+
+    public static string Seam(string prev, string next, bool? heardContinuous = null)
+    {
+        next = next.Trim(' ', '\t');
+        if (next.Length == 0) return prev;
+        if (prev.Length == 0) return next;
+        if (!EndsWithPeriod(prev) || !char.IsUpper(next[0])) return prev + " " + next;
+        var first = SeamWord(next);
+        var merge = ContinuesSentence.Contains(first.ToLowerInvariant()) || CannotEndSentence.Contains(LastWord(prev).ToLowerInvariant()) || heardContinuous == true;
+        if (!merge) return prev + " " + next;
+        var keepCap = PronounI.Contains(first) || first.Skip(1).Any(char.IsUpper);
+        return prev[..^1] + " " + (keepCap ? next : char.ToLowerInvariant(next[0]) + next[1..]);
+    }
+
     public static string ApplyReplacements(string s, IEnumerable<Replacement> reps)
     {
         var t = s;

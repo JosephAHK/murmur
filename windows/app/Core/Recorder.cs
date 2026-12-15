@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -69,7 +70,9 @@ public sealed class Recorder
 
     const int Frame = 320;                   // 20 ms
     const int MinChunkSamples = 4 * Rate;    // don't cut before 4 s of audio
-    const int PauseFrames = 17;              // 340 ms of silence = a pause
+    // 600 ms of silence = a pause. Breaths and thinking pauses inside a sentence run 300-500 ms;
+    // cutting there made the model close a sentence mid-thought ("pump out. As many reps").
+    const int PauseFrames = 30;
     const int ForceCutSamples = 25 * Rate;   // cut at the quietest point if no pause by 25 s
 
     /// Real speech is sustained: at least 5 consecutive voiced frames (100 ms). Clicks, breaths and
@@ -205,7 +208,10 @@ public sealed class ChunkPipeline
 {
     readonly object _lock = new();
     Task _tail = Task.CompletedTask;
-    readonly List<string> _texts = new();
+    string _text = "";
+    float[] _lastAudio = Array.Empty<float>();
+    /// Audio each side of a cut that the seam check hears.
+    const int SeamSamples = 2 * Recorder.Rate;
     public double EngineMs { get; private set; }
     public string? Error { get; private set; }
     int _chunkCount;
@@ -225,16 +231,27 @@ public sealed class ChunkPipeline
             {
                 await prev;
                 string context;
-                lock (_lock) context = string.Join(" ", _texts);
+                float[] before;
+                lock (_lock) { context = _text; before = _lastAudio; }
                 try
                 {
                     var r = await _transcribe(audio, context);
+                    bool? heard = null;
+                    if (TextPipeline.SeamNeedsAudio(context, r.Text) && before.Length > 0)
+                    {
+                        // The model closed a sentence at the cut. Hear the audio across it to tell a real
+                        // sentence end from a pause mid-sentence.
+                        var window = before.Skip(Math.Max(0, before.Length - SeamSamples)).Concat(audio.Take(SeamSamples)).ToArray();
+                        try { heard = TextPipeline.HeardContinuous((await _transcribe(window, "")).Text, context, r.Text); }
+                        catch { }
+                    }
                     string all;
                     lock (_lock)
                     {
-                        if (r.Text.Length > 0) _texts.Add(r.Text);
+                        if (r.Text.Length > 0) _text = TextPipeline.Seam(_text, r.Text, heard);
+                        _lastAudio = audio;
                         EngineMs = r.EngineMs;  // the last chunk's time is what you wait for
-                        all = string.Join(" ", _texts);
+                        all = _text;
                     }
                     OnPartial?.Invoke(all);
                 }
@@ -251,6 +268,6 @@ public sealed class ChunkPipeline
         Task t;
         lock (_lock) t = _tail;
         await t;
-        lock (_lock) return string.Join(" ", _texts);
+        lock (_lock) return _text;
     }
 }

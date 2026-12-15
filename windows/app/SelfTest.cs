@@ -86,6 +86,16 @@ public static class SelfTest
         Check("fewer commas: filler like", TextPipeline.FewerCommas("It looks, like, very debuggish."), "It looks like very debuggish.");
         Check("fewer commas: keeps lists", TextPipeline.FewerCommas("Bring eggs, milk, and bread."), "Bring eggs, milk, and bread.");
         Check("fewer commas: keeps address", TextPipeline.FewerCommas("What do you think, man?"), "What do you think, man?");
+        Check("chunk seam: continuation", TextPipeline.JoinChunks(new[] { "Force it to pump out.", "As many partial reps as possible." }), "Force it to pump out as many partial reps as possible.");
+        Check("chunk seam: dangling word", TextPipeline.JoinChunks(new[] { "I put it on the.", "Table by the door." }), "I put it on the table by the door.");
+        Check("chunk seam: real sentence", TextPipeline.JoinChunks(new[] { "Put the weight back.", "Tell your brain to stop." }), "Put the weight back. Tell your brain to stop.");
+        Check("chunk seam: keeps I", TextPipeline.JoinChunks(new[] { "We tried it and.", "I liked it." }), "We tried it and I liked it.");
+        Check("chunk seam: question", TextPipeline.JoinChunks(new[] { "Is it done?", "And who sent it?" }), "Is it done? And who sent it?");
+        const string c1 = "If you're doing it for aesthetics, just be careful to not train.", c2 = "Your legs too much and focus more on a V taper.";
+        Check("chunk seam: needs audio", TextPipeline.SeamNeedsAudio(c1, c2).ToString(), "True");
+        Check("chunk seam: heard across", TextPipeline.HeardContinuous("To not train your legs too much.", c1, c2)?.ToString() ?? "null", "True");
+        Check("chunk seam: heard a stop", TextPipeline.HeardContinuous("Put the weight back. Tell your brain", "Put the weight back.", "Tell your brain.")?.ToString() ?? "null", "False");
+        Check("chunk seam: heard merge", TextPipeline.Seam(c1, c2, true), "If you're doing it for aesthetics, just be careful to not train your legs too much and focus more on a V taper.");
         Check("plain prefix", TextPipeline.PlainPrefix("Plain, git push origin main.") ?? "", "Git push origin main.");
         Check("literally prefix", TextPipeline.PlainPrefix("Literally just say hi") ?? "", "Just say hi");
         Check("no prefix", TextPipeline.PlainPrefix("Make it a prompt please") ?? "nil", "nil");
