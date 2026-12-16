@@ -1664,6 +1664,9 @@ struct SettingsPage: View {
             SettingRow(title: "“New line” and “new paragraph”", detail: "Say them to add line breaks.") {
                 Toggle("", isOn: $prefs.spokenCommands).labelsHidden().toggleStyle(.switch)
             }
+            SettingRow(title: "Numbers as digits", detail: "“October twenty eighth” → “October 28th”, “twenty five percent” → “25%”.") {
+                Toggle("", isOn: $prefs.numbersAsDigits).labelsHidden().toggleStyle(.switch)
+            }
             SettingRow(title: "Keep everything exactly as spoken", divider: false) {
                 Toggle("", isOn: $prefs.verbatim).labelsHidden().toggleStyle(.switch)
             }

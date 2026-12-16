@@ -91,6 +91,7 @@ struct TextTab: View {
             Section("Cleanup") {
                 Toggle("Fit to cursor: spacing and capitalization from the text around it", isOn: $prefs.smartSpacing)
                 Toggle("Remove um / uh", isOn: $prefs.removeFillers)
+                Toggle("Numbers as digits (“twenty five percent” → “25%”)", isOn: $prefs.numbersAsDigits)
                 Toggle("Spoken “new line” and “new paragraph”", isOn: $prefs.spokenCommands)
             }
             Section("Vocabulary hint (Whisper uses it as a prompt)") {

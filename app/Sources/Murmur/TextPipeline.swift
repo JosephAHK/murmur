@@ -34,6 +34,7 @@ enum TextPipeline {
         if prefs.spokenCommands { t = spokenCommands(t) }
         if prefs.removeFillers && !prefs.verbatim { t = removeFillers(t) }
         if prefs.fewerCommas && !prefs.verbatim { t = fewerCommas(t) }
+        if prefs.numbersAsDigits && !prefs.verbatim { t = Numbers.toDigits(t) }
         t = applyReplacements(t, prefs.replacements)
         t = tidy(t)
         t = applyStyle(t, style, protected: Set(prefs.replacements.map(\.to)))

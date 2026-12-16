@@ -81,6 +81,7 @@ final class Prefs: ObservableObject {
     @Published var verbatim: Bool { didSet { d.set(verbatim, forKey: "verbatim") } }
     @Published var removeFillers: Bool { didSet { d.set(removeFillers, forKey: "removeFillers") } }
     @Published var fewerCommas: Bool { didSet { d.set(fewerCommas, forKey: "fewerCommas") } }
+    @Published var numbersAsDigits: Bool { didSet { d.set(numbersAsDigits, forKey: "numbersAsDigits") } }
     @Published var smartSpacing: Bool { didSet { d.set(smartSpacing, forKey: "smartSpacing") } }
     @Published var spokenCommands: Bool { didSet { d.set(spokenCommands, forKey: "spokenCommands") } }
     @Published var insertMethod: InsertMethod { didSet { d.set(insertMethod.rawValue, forKey: "insertMethod") } }
@@ -113,7 +114,7 @@ final class Prefs: ObservableObject {
         d.register(defaults: [
             "engineID": "cohere-nano", "doubleTapLock": true,
             "warmMic": true, "inputDeviceUID": "", "preRollMs": 300, "tailMs": 60, "chunking": true,
-            "language": "en", "verbatim": false, "removeFillers": true, "fewerCommas": true, "smartSpacing": true,
+            "language": "en", "verbatim": false, "removeFillers": true, "fewerCommas": true, "numbersAsDigits": true, "smartSpacing": true,
             "spokenCommands": true, "insertMethod": InsertMethod.paste.rawValue, "restoreClipboard": true,
             "sounds": true, "keepAllWarm": false, "saveAudio": true, "showPartial": true,
             "vocabulary": "", "typingWPM": 40, "promptEnabled": true, "openHomeAtLaunch": true,
@@ -131,6 +132,7 @@ final class Prefs: ObservableObject {
         verbatim = d.bool(forKey: "verbatim")
         removeFillers = d.bool(forKey: "removeFillers")
         fewerCommas = d.bool(forKey: "fewerCommas")
+        numbersAsDigits = d.bool(forKey: "numbersAsDigits")
         smartSpacing = d.bool(forKey: "smartSpacing")
         spokenCommands = d.bool(forKey: "spokenCommands")
         insertMethod = InsertMethod(rawValue: d.string(forKey: "insertMethod")!) ?? .paste
