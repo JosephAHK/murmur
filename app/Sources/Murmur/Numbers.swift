@@ -194,6 +194,19 @@ enum Numbers {
         switch v % 10 { case 1: return "st"; case 2: return "nd"; case 3: return "rd"; default: return "th" }
     }
 
+    private static let listAfter = rx(#"^[,;]? (?:(?:and|or) )?([A-Za-z]+)"#)
+    private static let listBefore = rx(#"([A-Za-z]+)[,;]? (?:(?:and|or) )?$"#)
+
+    /// A lone "one" next to another cardinal ("one, two, three", "two or one") is a list of numbers, not a pronoun.
+    private static func inList(_ toks: [String], _ start: Int, _ after: String) -> Bool {
+        func cardinal(_ s: String) -> Bool { smallVal(s) != nil || tens[lc(s)] != nil }
+        if let m = match(listAfter, after), cardinal((after as NSString).substring(with: m.range(at: 1))) { return true }
+        let before = toks[..<start].joined()
+        if let m = match(listBefore, before),
+           cardinal((before as NSString).substring(with: m.range(at: 1))) { return true }
+        return false
+    }
+
     private static func prevWord(_ toks: [String], _ i: Int) -> String? { i >= 2 && toks[i - 1] == " " ? toks[i - 2] : nil }
 
     /// The digits for a run, or nil to leave its words as they are. `consumed` counts characters of `after` absorbed.
@@ -231,7 +244,7 @@ enum Numbers {
             // A lone "one", or "first".."ninth" away from a month, reads better as a word.
             if r.segs.count == 1, r.words == 1, r.decimals == nil {
                 let hasUnit = match(percent, after) != nil || match(dollars, after) != nil
-                if !r.ordinal, first.value == 1, !hasUnit { return (nil, 0) }
+                if !r.ordinal, first.value == 1, !hasUnit, !inList(toks, start, after) { return (nil, 0) }
                 if r.ordinal, first.value < 10, !(prev.map { months.contains($0) } ?? false) { return (nil, 0) }
             }
             body = r.segs.map { $0.padded ? "0" + String($0.value) : format($0.value, group: true) }.joined(separator: " ")

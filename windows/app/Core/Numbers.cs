@@ -186,6 +186,19 @@ public static class Numbers
 
     static string Suffix(long v) => (v % 100) is >= 11 and <= 13 ? "th" : (v % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
 
+    static readonly Regex ListAfter = new(@"^[,;]? (?:(?:and|or) )?([A-Za-z]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex ListBefore = new(@"([A-Za-z]+)[,;]? (?:(?:and|or) )?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// A lone "one" next to another cardinal ("one, two, three", "two or one") is a list of numbers, not a pronoun.
+    static bool InList(List<string> toks, int start, string after)
+    {
+        static bool Cardinal(string s) => Small.ContainsKey(s) || Tens.ContainsKey(s);
+        var a = ListAfter.Match(after);
+        if (a.Success && Cardinal(a.Groups[1].Value)) return true;
+        var b = ListBefore.Match(string.Concat(toks.Take(start)));
+        return b.Success && Cardinal(b.Groups[1].Value);
+    }
+
     static string? PrevWord(List<string> toks, int i) => i >= 2 && toks[i - 1] == " " ? toks[i - 2] : null;
 
     /// The digits for a run, or null to leave its words as they are. `consumed` counts characters of `after` absorbed.
@@ -226,7 +239,7 @@ public static class Numbers
             if (r.Segs.Count == 1 && r.Words == 1 && r.Decimals == null)
             {
                 var hasUnit = Percent.IsMatch(after) || Dollars.IsMatch(after);
-                if (!r.Ordinal && first.Value == 1 && !hasUnit) return null;
+                if (!r.Ordinal && first.Value == 1 && !hasUnit && !InList(toks, start, after)) return null;
                 if (r.Ordinal && first.Value < 10 && !(prev != null && Months.Contains(prev))) return null;
             }
             body = string.Join(" ", r.Segs.Select(s => s.Padded ? "0" + s.Value : Format(s.Value, true)));

@@ -114,6 +114,10 @@ public static class SelfTest
         Check("numbers: Back in nineteen oh five.", Numbers.ToDigits("Back in nineteen oh five."), "Back in 1905.");
         Check("numbers: Twenty people came.", Numbers.ToDigits("Twenty people came."), "20 people came.");
         Check("numbers: I need two or three.", Numbers.ToDigits("I need two or three."), "I need 2 or 3.");
+        Check("numbers: list from one", Numbers.ToDigits("One, two, three, four, five, six, seven, eight, nine, ten."), "1, 2, 3, 4, 5, 6, 7, 8, 9, 10.");
+        Check("numbers: list ends in one", Numbers.ToDigits("Ten, nine, one."), "10, 9, 1.");
+        Check("numbers: one or two", Numbers.ToDigits("I need one or two."), "I need 1 or 2.");
+        Check("numbers: one orange stays", Numbers.ToDigits("I have two apples and one orange."), "I have 2 apples and one orange.");
         Check("plain prefix", TextPipeline.PlainPrefix("Plain, git push origin main.") ?? "", "Git push origin main.");
         Check("literally prefix", TextPipeline.PlainPrefix("Literally just say hi") ?? "", "Just say hi");
         Check("no prefix", TextPipeline.PlainPrefix("Make it a prompt please") ?? "nil", "nil");
