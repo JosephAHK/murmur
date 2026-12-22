@@ -120,7 +120,29 @@ public sealed class Controller : INotifyPropertyChanged
     {
         for (var i = 0; i < 40 && ports.Any(p => EngineManager.IsListening(p)); i++) await Task.Delay(150);
         Engines.Start(Prefs.EngineID);
-        if (Prefs.KeepAllWarm) foreach (var e in EngineSpec.All) Engines.Start(e.Id);
+        _enginesBooted = true;
+        if (Prefs.KeepAllWarm) await WarmOthers();
+    }
+
+    bool _enginesBooted, _warmingOthers;
+
+    /// "Keep all models loaded": one at a time, after the model you dictate with is at full speed. Loading all of
+    /// them together at login made that one take minutes.
+    async Task WarmOthers()
+    {
+        if (_warmingOthers || !_enginesBooted) return;
+        _warmingOthers = true;
+        try
+        {
+            foreach (var next in EngineSpec.All.OrderByDescending(e => e.Id == Prefs.EngineID).ToList())
+            {
+                if (!Prefs.KeepAllWarm) return;
+                if (Engines.State(next.Id).Status is EngineStatus.NotInstalled or EngineStatus.Installing or EngineStatus.Failed) continue;
+                if (!await Engines.WaitReady(next.Id)) continue;
+                for (var i = 0; i < 600 && Engines.IsOptimizing(next.Id); i++) await Task.Delay(1000);
+            }
+        }
+        finally { _warmingOthers = false; }
     }
 
     public void Shutdown()
@@ -157,9 +179,7 @@ public sealed class Controller : INotifyPropertyChanged
                 else if (Phase == Phase.Idle) Audio.Stop();
             }
         }
-        if (Prefs.KeepAllWarm)
-            foreach (var e in EngineSpec.All)
-                if (Engines.State(e.Id).Status == EngineStatus.Offline) Engines.Start(e.Id);
+        if (Prefs.KeepAllWarm) _ = WarmOthers();
     }
 
     async void SwitchEngine(string id)

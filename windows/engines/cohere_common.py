@@ -3,10 +3,14 @@
 Speed on Windows: in eager PyTorch the GPU finishes a short clip in ~20 ms, but launching ~6,000 small kernels
 costs ~14 us each under WDDM, so a phrase takes ~200 ms. torch.compile (Triton, via triton-windows) fuses the
 encoder and, with a static KV cache, turns each decoder step into one CUDA graph: ~60 ms for a phrase.
-The first compile takes a couple of minutes, later starts reuse the on-disk cache (~45 s). If anything about
-compiling fails, the engine falls back to eager mode rather than not working. MURMUR_COMPILE=0 turns it off.
+Compiling takes minutes the first time and still 2-4 minutes per start from the on-disk cache, so it never holds up
+dictation: the engine answers in eager mode as soon as the weights are in, while a helper process (see engine_http)
+loads the compiled version and takes over when it's warm. If anything about compiling fails, the engine stays in
+eager mode rather than not working. MURMUR_COMPILE=0 turns it off.
 """
 import os
+
+from engine_http import IS_HELPER
 
 LANGS = {"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"}
 
@@ -43,7 +47,7 @@ def make(model_id):
         processor = AutoProcessor.from_pretrained(model_id)
         model = AutoModelForSpeechSeq2Seq.from_pretrained(model_id, dtype=dtype).to(dev).eval()
         state = {"processor": processor, "model": model, "encoder": model.model.encoder, "compiled": False}
-        if cuda and _want_compile():
+        if IS_HELPER and cuda and _want_compile():
             model.model.encoder = torch.compile(state["encoder"], dynamic=True)
             model.generation_config.cache_implementation = "static"
             state["compiled"] = True
@@ -82,4 +86,7 @@ def make(model_id):
             return f"{torch.cuda.get_device_name(model.device)} ({str(model.dtype).replace('torch.', '')}, {kind})"
         return "CPU"
 
-    return load, transcribe, device
+    def has_faster():
+        return torch.cuda.is_available() and _want_compile()
+
+    return load, transcribe, device, has_faster

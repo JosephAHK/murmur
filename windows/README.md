@@ -51,7 +51,8 @@ test clips with 0% word error rate. A 55.7 s real-time replay through the record
 
 Parakeet is the default on Windows: it's the fastest here and loads in about 3 seconds, but it's English only.
 Pick Cohere for 14 languages or Whisper for 99. The Cohere models compile their GPU kernels on first start
-(about 2–4 minutes once, then ~45 s per start from the cache); until then they're simply "Loading".
+(about 2–4 minutes once, then 2–4 minutes per start from the cache). You don't wait for that: they answer within
+seconds of starting, a little slower, and switch to the compiled version by themselves when it's ready.
 
 ## Build from source
 

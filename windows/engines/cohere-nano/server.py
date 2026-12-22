@@ -7,5 +7,5 @@ from cohere_common import make  # noqa: E402
 from engine_http import serve  # noqa: E402
 
 MODEL = os.environ.get("COHERE_MODEL", "CohereLabs/cohere-transcribe-2.0-nano")
-load, transcribe, device = make(MODEL)
-serve("cohere-nano", MODEL, int(os.environ.get("PORT", 8713)), load, transcribe, device)
+load, transcribe, device, has_faster = make(MODEL)
+serve("cohere-nano", MODEL, int(os.environ.get("PORT", 8713)), load, transcribe, device, has_faster)

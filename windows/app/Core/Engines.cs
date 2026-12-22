@@ -24,9 +24,9 @@ public sealed record EngineSpec(string Id, string Name, string Detail, int BaseP
         new("parakeet", "NVIDIA Parakeet TDT v2", "600M · fp32 · ONNX Runtime · English", 8712, 2.5,
             "The fastest here, and loads in seconds. English only."),
         new("cohere-nano", "Cohere Transcribe 2 Nano", "450M · bf16 · CUDA · 14 languages", 8713, 1.3,
-            "Fast and multilingual. First start compiles for ~1 min."),
+            "Fast and multilingual. Reaches full speed a few minutes after starting."),
         new("cohere-2", "Cohere Transcribe 2", "full size · bf16 · CUDA · 14 languages", 8714, 5.0,
-            "The most accurate. Needs more memory; first start compiles for a few minutes."),
+            "The most accurate. Needs more memory; reaches full speed a few minutes after starting."),
         new("whisper", "Whisper large-v3-turbo", "809M · fp16 · CTranslate2 · 99 languages", 8711, 2.0,
             "99 languages, and takes your Dictionary as a hint."),
     };
@@ -67,6 +67,7 @@ public sealed class EngineManager
     readonly Dictionary<string, EngineState> _states = new();
     readonly Dictionary<string, Process> _procs = new();
     readonly Dictionary<string, string> _devices = new();
+    readonly HashSet<string> _optimizing = new();
     readonly System.Windows.Threading.DispatcherTimer _timer;
     public event Action? Changed;
 
@@ -92,6 +93,9 @@ public sealed class EngineManager
 
     public EngineState State(string id) => _states.TryGetValue(id, out var s) ? s : EngineState.Offline;
     public string Device(string id) => _devices.TryGetValue(id, out var d) ? d : "";
+
+    /// Ready and answering, with a faster (compiled) version of the model still loading behind it.
+    public bool IsOptimizing(string id) => _optimizing.Contains(id);
 
     void SetState(string id, EngineState s)
     {
@@ -120,6 +124,8 @@ public sealed class EngineManager
             using var doc = JsonDocument.Parse(await HealthHttp.GetStringAsync($"http://127.0.0.1:{e.Port}/health"));
             var r = doc.RootElement;
             if (r.TryGetProperty("device", out var dev) && dev.ValueKind == JsonValueKind.String) _devices[e.Id] = dev.GetString() ?? "";
+            if (r.TryGetProperty("optimizing", out var opt) && opt.ValueKind == JsonValueKind.True) _optimizing.Add(e.Id);
+            else _optimizing.Remove(e.Id);
             if (r.GetProperty("ready").GetBoolean()) health = EngineState.Ready;
             else if (r.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.String)
                 health = new EngineState(EngineStatus.Failed, err.GetString() ?? "error");
