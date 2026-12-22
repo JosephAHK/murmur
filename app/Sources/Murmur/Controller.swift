@@ -141,7 +141,27 @@ final class Controller: ObservableObject {
         refreshPermissions()
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.refreshPermissions() }
         engines.start(prefs.engineID)
-        if prefs.keepAllWarm { for e in allEngines { engines.start(e.id) } }
+        if prefs.keepAllWarm { warmOthers() }
+    }
+
+    private var warmingOthers = false
+
+    /// "Keep all models loaded": one at a time, the model you dictate with first, so the others don't slow it down.
+    private func warmOthers() {
+        guard !warmingOthers else { return }
+        warmingOthers = true
+        let selected = prefs.engineID
+        let order = [selected] + allEngines.map { $0.id }.filter { $0 != selected }
+        Task {
+            for id in order {
+                let wanted = await MainActor.run { () -> Bool in
+                    let s = self.engines.state(id)
+                    return self.prefs.keepAllWarm && (s == .offline || s == .starting)
+                }
+                if wanted { _ = await self.engines.waitReady(id) }
+            }
+            await MainActor.run { self.warmingOthers = false }
+        }
     }
 
     func shutdown() {
@@ -166,7 +186,7 @@ final class Controller: ObservableObject {
                 micDeviceName = audio.activeDeviceName
             }
         }
-        if prefs.keepAllWarm { for e in allEngines where engines.state(e.id) == .offline { engines.start(e.id) } }
+        if prefs.keepAllWarm { warmOthers() }
     }
 
     private func switchEngine(to id: String) {

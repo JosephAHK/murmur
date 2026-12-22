@@ -116,6 +116,9 @@ public sealed class EngineManager
         finally { _polling = false; }
     }
 
+    /// Asks the engine itself, for when the last known state may be stale.
+    public Task Refresh(string id) => Poll(EngineSpec.Get(id));
+
     async Task<EngineState> Poll(EngineSpec e)
     {
         EngineState? health = null;
@@ -131,7 +134,7 @@ public sealed class EngineManager
                 health = new EngineState(EngineStatus.Failed, err.GetString() ?? "error");
             else health = EngineState.Starting;
         }
-        catch { /* not listening */ }
+        catch { _optimizing.Remove(e.Id); /* not listening */ }
 
         var cur = State(e.Id);
         if (cur.Status == EngineStatus.Installing) return cur;

@@ -119,6 +119,8 @@ public sealed class Controller : INotifyPropertyChanged
     async Task StartEnginesWhenFree(System.Collections.Generic.List<int> ports)
     {
         for (var i = 0; i < 40 && ports.Any(p => EngineManager.IsListening(p)); i++) await Task.Delay(150);
+        // A health check from before the old engines stopped can still say "Ready", and Start would then do nothing.
+        await Task.WhenAll(EngineSpec.All.Where(e => ports.Contains(e.Port)).Select(e => Engines.Refresh(e.Id)));
         Engines.Start(Prefs.EngineID);
         _enginesBooted = true;
         if (Prefs.KeepAllWarm) await WarmOthers();
