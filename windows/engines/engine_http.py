@@ -155,6 +155,11 @@ def serve(engine: str, model_name: str, port: int, load, transcribe, device=lamb
         gc.collect()
         if "torch" in sys.modules:
             sys.modules["torch"].cuda.empty_cache()
+        if os.name == "nt":  # from here on this process only passes requests along: hand its ~1.5 GB of RAM back
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            k32.GetCurrentProcess.restype = ctypes.c_void_p
+            k32.SetProcessWorkingSetSize(ctypes.c_void_p(k32.GetCurrentProcess()), ctypes.c_size_t(-1), ctypes.c_size_t(-1))
 
     def _here(audio, opts):
         if "state" not in holder:
